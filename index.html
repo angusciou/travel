@@ -595,6 +595,10 @@
                     </div>
                     <div><label class="block font-bold text-slate-700 mb-1">實際付款人</label><input type="text" id="expense-payer" placeholder="例: 小明" required class="w-full border border-slate-200 rounded p-1.5 outline-none"></div>
                 </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="block font-bold text-slate-700 mb-1">付款方式</label><select id="expense-method" class="w-full border border-slate-200 rounded p-1.5 outline-none bg-slate-50"><option value="cash">💵 現金</option><option value="card">💳 刷卡</option></select></div>
+                    <div id="expense-card-note-wrap" class="hidden"><label class="block font-bold text-slate-700 mb-1">卡別／備註</label><input type="text" id="expense-card-note" maxlength="30" placeholder="例: 國泰世華卡" class="w-full border border-slate-200 rounded p-1.5 outline-none"></div>
+                </div>
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">分帳模式</label>
                     <select id="expense-split-mode" class="w-full border border-slate-200 rounded p-1.5 outline-none bg-slate-50">
@@ -606,6 +610,13 @@
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">參與分攤成員 (以逗號分隔)</label>
                     <input type="text" id="expense-participants" value="小明, 小華, 小美" required class="w-full border border-slate-200 rounded p-1.5 outline-none" placeholder="小華, 小美">
+                </div>
+                <div class="space-y-1.5">
+                    <label class="block font-bold text-slate-700">商品照片</label>
+                    <div class="flex items-center gap-2"><div class="w-14 h-14 rounded-lg bg-slate-100 overflow-hidden flex items-center justify-center text-xl flex-shrink-0"><img id="expense-photo-preview" alt="" class="w-full h-full object-cover hidden"><span id="expense-photo-ph">📷</span></div>
+                        <div class="flex-1 space-y-1"><input id="expense-photo-file" type="file" accept="image/*" class="w-full border border-slate-200 rounded p-1 text-[11px] bg-slate-50"><input id="expense-photo-url" type="url" placeholder="或貼上圖片網址 https://..." class="w-full border border-slate-200 rounded p-1.5 outline-none"></div></div>
+                    <button type="button" id="expense-photo-clear" class="text-[11px] text-slate-500 underline">移除照片</button>
+                    <p id="expense-photo-hint" class="text-[10px] text-slate-400"></p>
                 </div>
                 <button type="submit" id="expense-submit-btn" class="w-full bg-emerald-600 text-white font-semibold py-2 rounded-lg shadow-sm">記錄支出並計算分帳</button>
             </form>
@@ -4266,12 +4277,7 @@
         <p class="text-slate-600">「Failed to fetch」代表瀏覽器連不到伺服器，<b>不是帳號或密碼錯誤</b>（密碼錯誤會顯示「Invalid login credentials」）。</p>
         <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1"><p class="font-bold text-slate-700">連線測試</p>
           <p id="nd-net"></p><p id="nd-host" class="break-all"></p><p id="nd-probes" class="whitespace-pre-line text-slate-600"></p><p id="nd-result" class="font-bold">測試中…</p></div>
-        <div><p class="font-bold text-slate-700 mb-1">可能的原因與處理</p>
-          <ol class="list-decimal list-inside space-y-1 text-slate-600">
-            <li><b>專案被暫停（最常見）：</b>Supabase 免費專案閒置約 7 天會自動暫停。請登入 Supabase 後台，找到這個專案，按「Restore project」。恢復後網址可能還要幾分鐘才生效，請稍等再試。</li>
-            <li><b>網路問題：</b>確認手機或電腦有連上網路；換成行動網路或別的 Wi-Fi 試試。</li>
-            <li><b>被擋掉：</b>關閉廣告／隱私擋阻器、VPN，或公司、學校網路可能擋掉 supabase.co。</li>
-            <li><b>設定被改過：</b>確認程式裡的專案網址與金鑰沒有被改動，且專案沒有被刪除。</li></ol></div>
+        <div><p class="font-bold text-slate-700 mb-1">建議處理</p><ol id="nd-help" class="list-decimal list-inside space-y-1.5 text-slate-600"><li>測試中，請稍候…</li></ol></div>
         <div class="flex gap-2"><button type="button" id="nd-retry" class="flex-1 bg-amber-600 text-white font-semibold py-2 rounded-lg">重新測試</button><button type="button" id="nd-ok" class="flex-1 bg-slate-100 text-slate-700 font-semibold py-2 rounded-lg">關閉</button></div></div>`;
       document.body.appendChild(m);
       const close = () => m.classList.add('hidden'); $('nd-close').onclick = close; $('nd-ok').onclick = close;
@@ -4284,28 +4290,179 @@
     $('nd-net').textContent = navigator.onLine === false ? '網路狀態：目前沒有網路連線' : '網路狀態：瀏覽器顯示已連線';
     let host = url; try { host = new URL(url).host; } catch (e) {}
     $('nd-host').textContent = '專案伺服器：' + (host || '（未設定）');
-    const out = $('nd-result'); out.className = 'font-bold text-slate-600'; out.textContent = '測試中…';
-    if (!url) { out.className = 'font-bold text-red-600'; out.textContent = '沒有設定專案網址'; return; }
-    // 對照測試：用「不看內容、只看連不連得上」的方式，分辨是整個網路、Supabase 網站、還是只有專案網址連不到
+    const out = $('nd-result'), help = $('nd-help'); out.className = 'font-bold text-slate-600'; out.textContent = '測試中…'; help.innerHTML = '<li>測試中，請稍候…</li>';
+    if (!url) { out.className = 'font-bold text-red-600'; out.textContent = '沒有設定專案網址'; help.innerHTML = '<li>程式裡沒有 Supabase 專案網址，請確認設定。</li>'; return; }
     const probe = async (u, opt) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); try { const r = await fetch(u, { ...(opt || {}), signal: c.signal }); clearTimeout(t); return r; } catch (e) { clearTimeout(t); return e && e.name === 'AbortError' ? 'timeout' : null; } };
-    const [net, sbSite, proj] = await Promise.all([
-      probe('https://www.cloudflare.com/cdn-cgi/trace', { mode: 'no-cors', cache: 'no-store' }),
-      probe('https://supabase.com/', { mode: 'no-cors', cache: 'no-store' }),
+    const nc = { mode: 'no-cors', cache: 'no-store' };          // no-cors：不看內容，只看連不連得上
+    // 對照測試用多個不同網站，任何一個通就算「一般網路正常」（單一網站可能被外掛或過濾清單擋掉，不可靠）
+    const [c1, c2, c3, sbSite, proj] = await Promise.all([
+      probe('https://www.cloudflare.com/cdn-cgi/trace', nc), probe('https://www.google.com/generate_204', nc), probe('https://www.wikipedia.org/', nc),
+      probe('https://supabase.com/', nc),
       probe(url + '/auth/v1/settings', { headers: { apikey: cfg.key || '' }, cache: 'no-store' })]);
     const mark = r => r === 'timeout' ? '✗ 逾時' : r ? '✓ 連得上' : '✗ 連不上';
-    const lines = `一般網站（cloudflare.com）：${mark(net)}\nSupabase 官網（supabase.com）：${mark(sbSite)}\n你的專案（${host}）：${mark(proj && proj.status ? proj : proj)}`;
-    $('nd-probes') && ($('nd-probes').textContent = lines);
+    const generalOk = (c1 && c1 !== 'timeout') || (c2 && c2 !== 'timeout') || (c3 && c3 !== 'timeout');
+    $('nd-probes').textContent = `一般網站（cloudflare／google／wikipedia）：${generalOk ? '✓ 至少一個連得上' : (sbSite ? '✗ 都連不上（可能被你的網路或外掛過濾，不影響判斷）' : '✗ 都連不上')}\nSupabase 官網（supabase.com）：${mark(sbSite)}\n你的專案（${host}）：${mark(proj && proj.status ? proj : proj)}`;
+    const li = a => a.map(x => `<li>${x}</li>`).join(''), code = t => `<code class="bg-slate-100 px-1 rounded break-all">${esc(t)}</code>`;
+    const dnsSteps = [
+      '<b>先到 Supabase 後台確認專案狀態：</b>顯示「Paused」就按「Restore project」，恢復後等幾分鐘再試；若顯示運作中，繼續下面的步驟。',
+      '<b>改用手機行動網路</b>（手機開熱點給電腦，或直接用手機開旅書）。能登入就代表是你目前網路的問題。',
+      '<b>確認是不是 DNS 解析不到：</b>在 Windows 開「命令提示字元」，依序執行：<br>' + code('nslookup ' + host) + '<br>' + code('nslookup ' + host + ' 8.8.8.8') + '<br>若第一個失敗、第二個成功，就是你的 DNS 有問題。',
+      '把 Windows 的 DNS 改成 <b>1.1.1.1</b> 或 <b>8.8.8.8</b>，再執行 ' + code('ipconfig /flushdns') + '。',
+      '用 <b>InPrivate 視窗</b>（Ctrl＋Shift＋N）開旅書，排除外掛干擾；也可暫時關閉廣告／隱私擋阻器、VPN。',
+      '到後台「Project Settings → API」確認 Project URL 與這裡顯示的伺服器相同。'];
     if (proj && proj.status) {                                                          // 專案有回應
-      if (proj.ok) { out.className = 'font-bold text-emerald-600'; out.textContent = `✓ 專案伺服器有回應（HTTP ${proj.status}），連線正常。請再試一次登入。`; }
-      else if (proj.status === 401 || proj.status === 403) { out.className = 'font-bold text-amber-600'; out.textContent = `專案伺服器有回應，但金鑰被拒絕（HTTP ${proj.status}），請檢查專案金鑰是否正確。`; }
-      else { out.className = 'font-bold text-amber-600'; out.textContent = `專案伺服器有回應但狀態異常（HTTP ${proj.status}）。若專案剛恢復，請等幾分鐘再試。`; }
+      if (proj.ok) { out.className = 'font-bold text-emerald-600'; out.textContent = `✓ 專案伺服器有回應（HTTP ${proj.status}），連線正常。請再試一次登入。`; help.innerHTML = li(['可以關閉這個視窗，直接再按一次「登入雲端」。']); }
+      else if (proj.status === 401 || proj.status === 403) { out.className = 'font-bold text-amber-600'; out.textContent = `專案伺服器有回應，但金鑰被拒絕（HTTP ${proj.status}），請檢查專案金鑰是否正確。`; help.innerHTML = li(['到後台「Project Settings → API」複製目前的 publishable（或 anon）金鑰，確認與程式裡設定的相同。']); }
+      else { out.className = 'font-bold text-amber-600'; out.textContent = `專案伺服器有回應但狀態異常（HTTP ${proj.status}）。若專案剛恢復，請等幾分鐘再試。`; help.innerHTML = li(['專案剛恢復或正在啟動時會這樣，等 3～5 分鐘後按「重新測試」。']); }
       return;
     }
     out.className = 'font-bold text-red-600';
-    if (!net) out.textContent = '✗ 連不上一般網站：你的網路目前不通，請先檢查 Wi-Fi／網路線。';
-    else if (!sbSite) out.textContent = '✗ 一般網站正常，但連 Supabase 官網也連不上：整個 supabase 網域被擋住了（廣告／隱私外掛、防毒、DNS 過濾或網路業者）。請先用 InPrivate 視窗、換網路或改 DNS 測試。';
-    else out.textContent = proj === 'timeout' ? '✗ 只有你的專案網址逾時：專案可能正在恢復，或這個子網域在你的網路上解析不到。' : '✗ Supabase 官網連得上，但只有你的專案網址連不上：多半是你的網路（DNS）解析不到這個子網域，或專案被暫停。請先確認 Supabase 後台專案是否為「運作中」，再試換網路或改 DNS。';
+    if (!generalOk && !sbSite) { out.textContent = '✗ 什麼網站都連不上：你的網路目前不通。'; help.innerHTML = li(['檢查 Wi-Fi 或網路線，確認其他網站能開。', '切換成行動網路後按「重新測試」。']); }
+    else if (!sbSite) { out.textContent = '✗ 其他網站正常，但連 Supabase 官網也連不上：整個 supabase 網域被擋住了。'; help.innerHTML = li(['用 <b>InPrivate 視窗</b>測試；能連上就是外掛擋的，把這個網站加入白名單。', '暫時關閉廣告／隱私擋阻器、VPN、防毒軟體的網頁防護。', '公司、學校網路可能擋掉 supabase.co，改用行動網路。', '把 DNS 改成 <b>1.1.1.1</b> 或 <b>8.8.8.8</b>。']); }
+    else if (proj === 'timeout') { out.textContent = '✗ 只有你的專案網址逾時（8 秒沒有回應）：專案可能正在恢復，或這個子網域在你的網路上解析不到。'; help.innerHTML = li(dnsSteps); }
+    else { out.textContent = '✗ 網路正常、Supabase 官網也連得上，但只有你的專案網址連不上：多半是你的網路（DNS）解析不到這個專案的子網域。'; help.innerHTML = li(dnsSteps); }
   }
+
+
+  /* ============ 28. 花費：付款方式（現金／刷卡＋備註卡別）、商品照片 ============ */
+  let expensePhotoPending = null, expensePhotoDropOld = false, expenseOldPhotoPath = '', expensePhotoPreviewSrc = '';
+  function setExpenseImg(v) {
+    const pv = $('expense-photo-preview'); if (!pv) return;
+    pv.classList.toggle('hidden', !v); $('expense-photo-ph').classList.toggle('hidden', !!v);
+    if (v) pv.src = v; else pv.removeAttribute('src');
+    expensePhotoPreviewSrc = v || '';
+  }
+  function toggleCardNote() { const show = $('expense-method').value === 'card'; $('expense-card-note-wrap').classList.toggle('hidden', !show); }
+  $('expense-method').onchange = toggleCardNote;
+  $('expense-photo-file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = await processUploadRaw(f, storageReady() ? IMG_LIMITS.shopCloud : IMG_LIMITS.shop);        // 已登入：存雲端，上限 3MB；未登入：存本機，上限 300KB
+    if (r) { $('expense-photo-url').value = ''; expensePhotoPending = { file: f, blob: r.blob, dataUrl: r.dataUrl }; expensePhotoDropOld = true; setExpenseImg(r.dataUrl); } else e.target.value = '';
+  };
+  $('expense-photo-url').onchange = () => {
+    const v = $('expense-photo-url').value.trim(); if (!v) return;
+    if (!/^https?:\/\//i.test(v)) { showToast('圖片網址必須以 http:// 或 https:// 開頭', 'error'); return; }
+    expensePhotoPending = null; expensePhotoDropOld = true; setExpenseImg(v);
+  };
+  $('expense-photo-clear').onclick = () => { $('expense-photo-file').value = ''; $('expense-photo-url').value = ''; expensePhotoPending = null; expensePhotoDropOld = true; setExpenseImg(''); };
+  $('expense-photo-preview').onclick = () => { if (expensePhotoPreviewSrc) openLightbox(expensePhotoPreviewSrc, $('expense-title').value.trim()); };
+
+  // 開啟新增／編輯視窗時，帶入付款方式、卡別備註與照片（含雲端簽名網址）
+  function resetExpensePaymentPhoto(it) {
+    expensePhotoPending = null; expensePhotoDropOld = false;
+    $('expense-method').value = (it && it.paymentMethod === 'card') ? 'card' : 'cash';
+    $('expense-card-note').value = it ? (it.cardNote || '') : '';
+    toggleCardNote();
+    $('expense-photo-file').value = '';
+    $('expense-photo-url').value = it && /^https?:/i.test(it.photo || '') ? it.photo : '';
+    setExpenseImg(it ? (it.photo || '') : '');
+    expenseOldPhotoPath = it && it.photoPath ? it.photoPath : '';
+    if (it && it.photoPath) signedUrlFor(it.photoPath).then(u => { if (u && expenseOldPhotoPath === it.photoPath && !expensePhotoDropOld) setExpenseImg(u); });
+    $('expense-photo-hint').textContent = storageReady()
+      ? `已登入：照片會存到雲端（只在專案資料裡記路徑），單張上限 ${fmtBytes(IMG_LIMITS.shopCloud.maxBytes)}，超過會自動壓縮轉檔。點縮圖可放大。`
+      : `未登入：照片存在這台裝置，單張上限 ${fmtBytes(IMG_LIMITS.shop.maxBytes)}，超過會自動壓縮。登入後可存 ${fmtBytes(IMG_LIMITS.shopCloud.maxBytes)} 的大圖到雲端。`;
+  }
+  const _oae28 = window.openAddExpenseModal;
+  window.openAddExpenseModal = function () { _oae28(); resetExpensePaymentPhoto(null); };
+  const _eei28 = window.editExpenseItem;
+  window.editExpenseItem = function (id) { _eei28(id); resetExpensePaymentPhoto((currentTripData.expenses || []).find(x => x.id === id)); };
+
+  // 送出：先處理照片上傳（雲端失敗退回本機），完成後交給既有邏輯驗證並建立／更新花費，再補上付款方式與照片欄位存檔
+  const _addExpFinal = window.handleAddExpense;
+  window.handleAddExpense = async function (e) {
+    e.preventDefault();
+    const method = $('expense-method').value === 'card' ? 'card' : 'cash';
+    const cardNote = $('expense-card-note').value.trim();
+    if (method === 'card' && !cardNote) { showToast('請填寫卡別或備註', 'error'); $('expense-card-note').focus(); return; }
+    const editId = $('expense-edit-id').value;
+    const beforeIds = new Set((currentTripData.expenses || []).map(x => x.id));
+    const existing = editId ? (currentTripData.expenses || []).find(x => x.id === editId) : null;
+    const submitBtn = $('expense-submit-btn'), label = submitBtn ? submitBtn.textContent : ''; if (submitBtn) submitBtn.disabled = true;
+    try {
+      let photo, photoPath, toRemove = [];
+      if (expensePhotoDropOld) { photo = ''; photoPath = ''; if (existing && existing.photoPath) toRemove.push(existing.photoPath); if (!expensePhotoPending && expensePhotoPreviewSrc && /^https?:/i.test(expensePhotoPreviewSrc)) photo = expensePhotoPreviewSrc; }
+      if (expensePhotoPending) {
+        if (submitBtn) submitBtn.textContent = '上傳照片中…';
+        let done = false;
+        if (storageReady()) {
+          try { const p = await uploadToStorage(expensePhotoPending.blob); if (existing && existing.photoPath && existing.photoPath !== p) toRemove.push(existing.photoPath); photoPath = p; photo = ''; done = true; }
+          catch (err) { showToast('雲端圖片空間無法使用，改存在本機（上限 ' + fmtBytes(IMG_LIMITS.shop.maxBytes) + '）：' + ((err && err.message) || ''), 'error'); }
+        }
+        if (!done) {
+          try { const r = await compressImage(expensePhotoPending.file, IMG_LIMITS.shop); photo = r.dataUrl; photoPath = ''; }
+          catch (err) { showToast('照片未儲存：' + ((err && err.message) || ''), 'error'); photo = ''; photoPath = ''; }
+        }
+      }
+      _addExpFinal(e);                                           // 既有驗證／新增或編輯／saveTripToCloud()；驗證失敗時不會新增也不會改變 beforeIds
+      const item = editId ? (currentTripData.expenses || []).find(x => x.id === editId)
+                           : (currentTripData.expenses || []).slice().reverse().find(x => !beforeIds.has(x.id));
+      if (item) {
+        item.paymentMethod = method; item.cardNote = method === 'card' ? cardNote : '';
+        if (photo !== undefined) item.photo = photo; if (photoPath !== undefined) item.photoPath = photoPath;
+        if (!item.photoPath) delete item.photoPath;
+        expensePhotoPending = null; expensePhotoDropOld = false;
+        if (toRemove.length) removeFromStorage(toRemove);
+        saveTripToCloud();                                       // 與上一次的存檔排隊執行，補上照片／付款方式欄位
+      }
+    } finally { if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = label; } }
+  };
+
+  // 刪除花費時一併刪除雲端照片
+  const _delExp28 = window.deleteExpenseItem;
+  window.deleteExpenseItem = function (id) {
+    const it = (currentTripData.expenses || []).find(x => x.id === id);
+    if (it && it.photoPath) removeFromStorage([it.photoPath]);
+    _delExp28(id);
+  };
+
+  // 花費明細列：附加付款方式標示與照片縮圖（縮圖可點擊放大；雲端照片以簽名網址顯示）
+  function expenseThumb(it) {
+    if (!it.photo && !it.photoPath) return null;
+    const src = it.photoPath ? (cacheOk(it.photoPath) ? urlCache[it.photoPath].url : '') : (it.photo || '');
+    return { html: src ? `<img src="${esc(src)}" class="w-full h-full object-cover" alt="" onerror="this.style.display='none'">` : '📷', path: it.photoPath || '' };
+  }
+  async function openExpensePhoto(id) {
+    const it = (currentTripData.expenses || []).find(x => x.id === id); if (!it) return;
+    const src = it.photoPath ? await signedUrlFor(it.photoPath) : it.photo;
+    if (!src) { showToast('無法載入照片（請確認已登入且有權限）', 'error'); return; }
+    openLightbox(src, it.title);
+  }
+  async function hydrateExpenseImages() {
+    const paths = (currentTripData.expenses || []).filter(e => e.photoPath).map(e => e.photoPath);
+    if (!paths.some(p => !cacheOk(p)) || !storageReady()) return;
+    await signedUrls(paths);
+    document.querySelectorAll('#expense-list-container [data-photo-path]').forEach(el => {
+      const c = urlCache[el.dataset.photoPath]; if (c && c.url && !el.querySelector('img')) el.innerHTML = `<img src="${esc(c.url)}" class="w-full h-full object-cover" alt="" onerror="this.style.display='none'">`;
+    });
+  }
+  function decorateExpenseList() {
+    const box = $('expense-list-container'); if (!box) return;
+    const list = currentTripData.expenses || [];
+    box.querySelectorAll('[data-id]').forEach(row => {
+      const it = list.find(x => x.id === row.dataset.id); if (!it) return;
+      const minDiv = row.querySelector('div.min-w-0'); if (!minDiv) return;
+      const p = minDiv.querySelector('p');
+      if (p) {
+        if (it.paymentMethod === 'card') p.textContent += ` | 💳 ${it.cardNote || '刷卡'}`;
+        else if (it.paymentMethod === 'cash') p.textContent += ' | 💵 現金';
+      }
+      const thumb = expenseThumb(it);
+      if (thumb) {
+        const textWrap = document.createElement('div'); textWrap.className = 'min-w-0 flex-1';
+        while (minDiv.firstChild) textWrap.appendChild(minDiv.firstChild);
+        const thumbEl = document.createElement('div');
+        thumbEl.className = 'w-9 h-9 rounded-lg bg-slate-100 overflow-hidden flex-shrink-0 flex items-center justify-center text-base cursor-zoom-in';
+        thumbEl.title = '點擊放大'; thumbEl.innerHTML = thumb.html;
+        if (thumb.path) thumbEl.dataset.photoPath = thumb.path;
+        thumbEl.onclick = e => { e.stopPropagation(); openExpensePhoto(it.id); };
+        minDiv.classList.add('flex', 'items-center', 'gap-1.5');
+        minDiv.appendChild(thumbEl); minDiv.appendChild(textWrap);
+      }
+    });
+    hydrateExpenseImages();
+  }
+  const _re28 = window.renderExpenses;
+  window.renderExpenses = function () { _re28(); decorateExpenseList(); };
 
   renderShopping();                                              // 放在最後：此時第 22 節的常數都已初始化
 })();

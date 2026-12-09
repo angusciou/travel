@@ -624,6 +624,9 @@
         <button onclick="goToPage(4)" id="nav-btn-4" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
             <i class="fa-solid fa-clipboard-check text-sm"></i> <span>清單</span>
         </button>
+        <button onclick="openFriendsModal()" id="nav-btn-friends" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
+            <i class="fa-solid fa-user-group text-sm"></i> <span>好友</span>
+        </button>
     </nav>
 
     <!-- 中央「+」快速選單彈窗（含新增捷徑＋原「我的」工具箱內的導覽入口，不遺失任何功能入口） -->
@@ -955,6 +958,11 @@
                     </div>
                 </div>
                 <div><label class="block font-bold text-[#4A2E14] mb-1">旅遊備忘</label><textarea id="new-trip-notes" rows="2" placeholder="寫下旅程期待..." class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></textarea></div>
+                <div id="new-project-friend-picker-wrap" class="hidden space-y-1 bg-[#E2D8FA]/30 border border-[#C6B6F0] rounded-xl p-2">
+                    <label class="block font-bold text-[#4A2E14]"><i class="fa-solid fa-user-group mr-1 text-[#8B6CE8]"></i> 邀請好友共編（勾選即加入）</label>
+                    <div id="new-project-friend-picker" class="space-y-1 max-h-28 overflow-y-auto"></div>
+                </div>
+                <div><label class="block font-bold text-[#4A2E14] mb-1">其他共編 Email (選填，逗號分隔)</label><input type="text" id="new-trip-extra-collaborators" placeholder="other@example.com" class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div>
                 <button type="submit" class="w-full bg-[#F3A333] text-white font-bold py-2 rounded-xl shadow-xs">建立並同步雲端</button>
             </form>
         </div>
@@ -998,6 +1006,23 @@
                 </div>
                 <button onclick="handleUserLogout()" class="w-full bg-[#FDF6E2] border border-[#EADBC0] text-[#4A2E14] font-bold py-1.5 rounded-xl">登出帳號</button>
             </div>
+        </div>
+    </div>
+
+    <!-- 7. 好友名單：預先加入常用共編夥伴，建立新旅書時可直接勾選 -->
+    <div id="friends-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-[#FFFDF8] border border-[#EADBC0] rounded-2xl max-w-sm w-full p-4 shadow-xl relative text-xs max-h-[85vh] overflow-y-auto">
+            <button onclick="closeModal('friends-modal')" class="absolute top-3 right-3 text-slate-400 text-base"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="font-bold text-[#4A2E14] mb-1 text-sm"><i class="fa-solid fa-user-group text-[#8B6CE8] mr-1"></i> 好友名單</h3>
+            <p class="text-[10px] text-[#8C6A4A] mb-2">先加入常一起出遊的夥伴帳號，之後建立新旅書時可以直接勾選邀請共編，不用每次重新輸入 Email。</p>
+            <div class="bg-[#E2D8FA]/40 border border-[#C6B6F0] rounded-xl p-2 space-y-1.5 mb-3">
+                <div class="grid grid-cols-2 gap-1.5">
+                    <input type="email" id="friend-add-email" placeholder="Email" class="w-full border border-[#C6B6F0] bg-white rounded-lg p-1.5 outline-none">
+                    <input type="text" id="friend-add-nickname" maxlength="20" placeholder="暱稱 (選填)" class="w-full border border-[#C6B6F0] bg-white rounded-lg p-1.5 outline-none">
+                </div>
+                <button onclick="addFriend()" class="w-full bg-[#8B6CE8] hover:bg-[#7A5BD6] text-white font-bold py-1.5 rounded-xl">＋ 加入好友</button>
+            </div>
+            <div id="friends-list-container" class="space-y-1.5"></div>
         </div>
     </div>
 
@@ -1892,11 +1917,18 @@
             let cp = document.getElementById('new-trip-cover-base64').value || document.getElementById('new-trip-cover').value || 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=800&q=80';
             const notes = document.getElementById('new-trip-notes').value;
 
+            const friendsAll = (window.getFriendsList ? window.getFriendsList() : []);
+            const pickedFriendEmails = Array.from(document.querySelectorAll('#new-project-friend-picker [data-friend-email]')).filter(cb => cb.checked).map(cb => cb.dataset.friendEmail);
+            const extraEmails = (document.getElementById('new-trip-extra-collaborators').value || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            const collaborators = Array.from(new Set([...pickedFriendEmails, ...extraEmails]));
+            const memberNames = {};
+            pickedFriendEmails.forEach(em => { const f = friendsAll.find(x => x.email === em); if (f && f.nickname) memberNames[em] = f.nickname; });
+
             const newId = 'trip_' + Math.random().toString(36).substr(2, 8);
             currentTripId = newId;
             currentTripData = {
                 id: newId, title, startDate: start, endDate: end, destination: dest, budget, noBudget, members: mem,
-                collaborators: [], settlementsPaid: {},
+                collaborators, memberNames, settlementsPaid: {},
                 coverPhoto: cp, notes, itinerary: [], expenses: [],
                 checklist: [{ id: 'c1', text: '護照與證件', done: false }]
             };
@@ -2222,7 +2254,10 @@
                 document.getElementById('new-trip-start').value = today;
                 document.getElementById('new-trip-end').value = today;
                 switchNewCoverMode('url');
+                document.getElementById('new-trip-extra-collaborators').value = '';
+                if (window.renderNewProjectFriendPicker) window.renderNewProjectFriendPicker();
             }
+            if (id === 'friends-modal' && window.renderFriendsList) window.renderFriendsList();
             if (id === 'add-expense-modal') {
                 if (!document.getElementById('expense-edit-id').value) openAddExpenseModal();
             }
@@ -3532,9 +3567,30 @@
     if (window.__tripDenied && p >= 1 && p <= totalPages) return goHomeLanding();
     _goToPage(p); if (p >= 1 && p <= totalPages) markNav(p);
   };
+  function pickFeaturedTripId(trips) {
+    if (!trips || !trips.length) return null;
+    const today = localToday();
+    const rows = trips.map(t => ({ t, start: t.startDate || today, end: t.endDate || t.startDate || today }));
+    const active = rows.filter(r => r.end >= today);
+    if (active.length) {
+      active.sort((a, b) => {
+        const aOn = a.start <= today, bOn = b.start <= today;
+        if (aOn !== bOn) return aOn ? -1 : 1;
+        return a.start < b.start ? -1 : a.start > b.start ? 1 : 0;
+      });
+      return active[0].t.id;
+    }
+    rows.sort((a, b) => a.end < b.end ? 1 : a.end > b.end ? -1 : 0);
+    return rows[0].t.id;
+  }
   const _goHome = window.goHomeLanding;
   window.goHomeLanding = async function () {
     markNav('home');
+    try {
+      const trips = await getAllLocalAndCloudTrips();
+      const bestId = pickFeaturedTripId(trips);
+      if (bestId && bestId !== currentTripId) await loadTripFromCloud(bestId);
+    } catch (e) {}
     const r = await _goHome();
     setElText('header-trip-title', '旅書');
     setElText('header-trip-dates', '點擊返回手帳首頁');
@@ -4043,6 +4099,62 @@
   window.openAddEventModal = function () { _oaevMember(); renderMemberPicker('event-expense'); };
   const _eiiMember = window.editItineraryItem;
   window.editItineraryItem = function (id) { _eiiMember(id); renderMemberPicker('event-expense'); };
+
+  /* ============ 好友名單：預先加入常用共編夥伴，建立新旅書時可直接勾選 ============ */
+  function getFriendsList() {
+    try { return JSON.parse(store.get('friends') || '[]'); } catch (e) { return []; }
+  }
+  function saveFriendsList(list) { store.set('friends', JSON.stringify(list)); }
+  window.getFriendsList = getFriendsList;
+
+  window.openFriendsModal = function () { openModal('friends-modal'); };
+
+  window.addFriend = function () {
+    const emailEl = $('friend-add-email'), nickEl = $('friend-add-nickname');
+    const email = normEmail(emailEl.value);
+    const nickname = nickEl.value.trim();
+    if (!email) { showToast('請輸入好友的 Email', 'error'); return; }
+    const list = getFriendsList();
+    if (list.some(f => f.email === email)) { showToast('此帳號已在好友名單中', 'error'); return; }
+    list.push({ email, nickname });
+    saveFriendsList(list);
+    emailEl.value = ''; nickEl.value = '';
+    renderFriendsList();
+    showToast('已加入好友', 'success');
+  };
+
+  window.deleteFriend = function (email) {
+    saveFriendsList(getFriendsList().filter(f => f.email !== email));
+    renderFriendsList();
+  };
+
+  function renderFriendsList() {
+    const box = $('friends-list-container');
+    if (!box) return;
+    const list = getFriendsList();
+    box.innerHTML = list.length ? list.map(f => `
+      <div class="flex items-center justify-between bg-[#FDF6E2]/60 p-2 rounded-xl border border-[#EADBC0]">
+        <div class="min-w-0"><p class="font-bold text-[#4A2E14] text-xs truncate">${esc(f.nickname || f.email)}</p>${f.nickname ? `<p class="text-[9px] text-[#8C6A4A] truncate">${esc(f.email)}</p>` : ''}</div>
+        <button onclick="deleteFriend('${esc(f.email)}')" class="text-slate-300 hover:text-red-500 p-1 flex-shrink-0"><i class="fa-solid fa-trash-can"></i></button>
+      </div>`).join('') : '<p class="text-[11px] text-[#8C6A4A] text-center py-4">尚未加入任何好友</p>';
+    renderNewProjectFriendPicker();
+  }
+  window.renderFriendsList = renderFriendsList;
+
+  function renderNewProjectFriendPicker() {
+    const wrap = $('new-project-friend-picker-wrap'), box = $('new-project-friend-picker');
+    if (!wrap || !box) return;
+    const list = getFriendsList();
+    if (!list.length) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    box.innerHTML = list.map(f => `
+      <label class="flex items-center gap-1.5 text-[11px] cursor-pointer">
+        <input type="checkbox" class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0" data-friend-email="${esc(f.email)}">
+        <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(f.nickname || f.email)}</span>
+        <span class="text-[9px] text-slate-400 truncate max-w-[110px]">${esc(f.email)}</span>
+      </label>`).join('');
+  }
+  window.renderNewProjectFriendPicker = renderNewProjectFriendPicker;
 
   renderTripData();
 })();

@@ -891,6 +891,7 @@
                         <div class="flex-1 space-y-1"><input id="expense-photo-file" type="file" accept="image/*" class="w-full border border-[#EADBC0] rounded-lg p-1 text-[11px] bg-white"><input id="expense-photo-url" type="url" placeholder="或貼上圖片網址 https://..." class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div></div>
                     <button type="button" id="expense-photo-clear" class="text-[11px] text-[#8C6A4A] underline">移除照片</button>
                     <p id="expense-photo-hint" class="text-[10px] text-slate-400"></p>
+                    <input type="hidden" id="expense-photo-dirty" value="0">
                 </div>
                 <button type="submit" id="expense-submit-btn" class="w-full bg-[#35B27E] text-white font-bold py-2 rounded-xl shadow-xs">記錄支出並計算分帳</button>
             </form>
@@ -3446,18 +3447,33 @@
     if (box) {
       box.innerHTML = list.length ? list.slice().reverse().map(it => {
         const ec = curOf(it.currency), approx = (!split && ec !== cur && !blocked) ? `<span class="text-[9px] text-[#8C6A4A] font-normal ml-1">≈ ${fmtMoney(conv(it), cur)}</span>` : '';
+        let thumbHtml = '';
+        if (it.photoPath) {
+          const cached = cacheOk(it.photoPath) ? urlCache[it.photoPath].url : '';
+          thumbHtml = cached
+            ? `<img src="${esc(cached)}" data-act="photo" class="w-8 h-8 rounded-lg object-cover flex-shrink-0 border border-[#EADBC0]">`
+            : `<span data-act="photo" data-photo-path="${esc(it.photoPath)}" class="w-8 h-8 rounded-lg bg-[#FDF6E2] border border-[#EADBC0] flex items-center justify-center flex-shrink-0 text-xs">📷</span>`;
+        } else if (it.photo) {
+          thumbHtml = `<img src="${esc(it.photo)}" data-act="photo" class="w-8 h-8 rounded-lg object-cover flex-shrink-0 border border-[#EADBC0]">`;
+        }
         return `
         <div data-id="${esc(it.id)}" class="bg-[#FDF6E2]/60 p-2 rounded-xl border border-[#EADBC0] flex items-center justify-between text-[11px] cursor-pointer">
-          <div class="min-w-0 flex items-center gap-2">${it.photo ? `<img src="${esc(it.photo)}" data-act="photo" class="w-8 h-8 rounded-lg object-cover flex-shrink-0 border border-[#EADBC0]">` : ''}<div class="min-w-0"><span class="font-bold text-[#4A2E14]">${esc(it.title)}</span><p class="text-[9px] text-[#8C6A4A]">${esc(it.date)} | 付款: ${esc(it.payer)} | 模式: ${modeLabel(it.splitMode)}</p></div></div>
+          <div class="min-w-0 flex items-center gap-2">${thumbHtml}<div class="min-w-0"><span class="font-bold text-[#4A2E14]">${esc(it.title)}</span><p class="text-[9px] text-[#8C6A4A]">${esc(it.date)} | 付款: ${esc(it.payer)} | 模式: ${modeLabel(it.splitMode)}</p></div></div>
           <div class="flex items-center gap-1.5"><span class="font-bold text-[#2B8A60]">${fmtMoney(Number(it.amount), ec)}${approx}</span>
           <button data-act="del" class="text-slate-300 hover:text-red-500 p-1"><i class="fa-solid fa-xmark"></i></button></div></div>`; }).join('')
         : '<p class="text-[11px] text-[#8C6A4A] text-center py-3">無記帳紀錄</p>';
       box.onclick = e => {
         const row = e.target.closest('[data-id]'); if (!row) return;
-        if (e.target.closest('[data-act="photo"]')) { window.openLightbox && window.openLightbox(e.target.closest('[data-act="photo"]').src); return; }
+        if (e.target.closest('[data-act="photo"]')) {
+          const el = e.target.closest('[data-act="photo"]');
+          if (el.dataset.photoPath) { signedUrlFor(el.dataset.photoPath).then(url => { if (url && window.openLightbox) window.openLightbox(url); else showToast('無法載入圖片', 'error'); }); }
+          else if (window.openLightbox) window.openLightbox(el.src);
+          return;
+        }
         if (e.target.closest('[data-act="del"]')) { if (confirm('確定刪除此筆花費？')) deleteExpenseItem(row.dataset.id); }
         else editExpenseItem(row.dataset.id);
       };
+      hydrateExpenseImages();
     }
     renderSettlementSummary(all);
     const chartCur = split ? 'TWD' : cur;
@@ -3855,8 +3871,17 @@
     if (!items.length) { box.innerHTML = '<div class="text-center py-8 text-[#8C6A4A] bg-[#FFFDF8] rounded-2xl text-xs border border-[#EADBC0]">還沒有購物項目，點右上角「＋ 新增」</div>'; return; }
     box.innerHTML = items.map(it => {
       const cur = curOf(it.currency);
+      let thumbHtml = '🛍️', photoPathAttr = '';
+      if (it.imagePath) {
+        const cached = cacheOk(it.imagePath) ? urlCache[it.imagePath].url : '';
+        thumbHtml = cached ? `<img src="${esc(cached)}" class="w-full h-full object-cover">` : '🛍️';
+        photoPathAttr = `data-photo-path="${esc(it.imagePath)}"`;
+      } else if (it.image) {
+        thumbHtml = `<img src="${esc(it.image)}" class="w-full h-full object-cover">`;
+      }
+      const hasPhoto = !!(it.image || it.imagePath);
       return `<div data-id="${esc(it.id)}" class="bg-[#FFFDF8] p-2.5 rounded-2xl border border-[#EADBC0] shadow-xs flex gap-2.5 cursor-pointer ${it.bought ? 'opacity-70' : ''}">
-        <div data-act="${it.image ? 'photo' : ''}" class="w-14 h-14 rounded-xl bg-[#FDF6E2] overflow-hidden flex-shrink-0 flex items-center justify-center text-xl">${it.image ? `<img src="${esc(it.image)}" class="w-full h-full object-cover">` : '🛍️'}</div>
+        <div data-act="${hasPhoto ? 'photo' : ''}" ${photoPathAttr} class="w-14 h-14 rounded-xl bg-[#FDF6E2] overflow-hidden flex-shrink-0 flex items-center justify-center text-xl">${thumbHtml}</div>
         <div class="min-w-0 flex-1 text-xs">
           <div class="flex items-start justify-between gap-1"><h4 class="font-black truncate ${it.bought ? 'line-through text-[#8C6A4A]' : 'text-[#4A2E14]'}">${esc(it.name)}</h4>
             <button type="button" data-act="del" class="text-slate-300 hover:text-red-500 p-0.5 flex-shrink-0">🗑</button></div>
@@ -3864,13 +3889,19 @@
           <label class="inline-flex items-center gap-1 mt-1 cursor-pointer"><input type="checkbox" data-act="buy" ${it.bought ? 'checked' : ''} class="w-4 h-4 accent-emerald-600"><span class="font-bold">已購買</span></label>
         </div></div>`;
     }).join('');
+    hydrateShopImages();
   }
   window.renderShopping = renderShopping;
   $('shop-filter').onclick = e => { const f = e.target.dataset && e.target.dataset.f; if (f) { shopFilter = f; renderShopping(); } };
   $('shop-list').onclick = e => {
     const row = e.target.closest('[data-id]'); if (!row) return;
     if (e.target.closest('label')) return;
-    if (e.target.closest('[data-act="photo"]')) { const it = shopList().find(x => x.id === row.dataset.id); if (it && it.image && window.openLightbox) window.openLightbox(it.image); return; }
+    if (e.target.closest('[data-act="photo"]')) {
+      const it = shopList().find(x => x.id === row.dataset.id); if (!it) return;
+      if (it.imagePath) { signedUrlFor(it.imagePath).then(url => { if (url && window.openLightbox) window.openLightbox(url); else showToast('無法載入圖片', 'error'); }); }
+      else if (it.image && window.openLightbox) window.openLightbox(it.image);
+      return;
+    }
     if (e.target.closest('[data-act="del"]')) {
       currentTripData.shopping = shopList().filter(x => x.id !== row.dataset.id);
       saveTripToCloud();
@@ -3904,11 +3935,12 @@
             <div class="flex-1 space-y-1"><input id="shop-photo-file" type="file" accept="image/*" class="w-full border border-[#EADBC0] rounded-lg p-1 text-[11px] bg-white"><input id="shop-photo-url" type="url" placeholder="或貼上圖片網址 https://..." class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div></div>
           <button type="button" id="shop-photo-clear" class="text-[11px] text-[#8C6A4A] underline">移除照片</button>
           <p id="shop-photo-hint" class="text-[10px] text-slate-400"></p>
+          <input type="hidden" id="shop-photo-dirty" value="0">
         </div>
         <button type="button" id="shop-save-btn" class="w-full bg-[#EA7D66] text-white font-bold py-2 rounded-xl">儲存</button>
       </div>`;
       document.body.appendChild(m);
-      wirePhotoField('shop-photo-file', 'shop-photo-url', 'shop-photo-preview', 'shop-photo-ph', 'shop-photo-clear', 'shop-photo-hint', IMG_LIMITS.shop);
+      wirePhotoField('shop-photo-file', 'shop-photo-url', 'shop-photo-preview', 'shop-photo-ph', 'shop-photo-clear', 'shop-photo-hint', IMG_LIMITS.shop, 'shop-photo-dirty');
       $('shop-save-btn').onclick = () => {
         const name = $('shop-name').value.trim();
         if (!name) return showToast('請輸入物品名稱', 'error');
@@ -3917,9 +3949,17 @@
         const currency = $('shop-currency').value;
         const editId = $('shop-edit-id').value;
         const image = readPhotoField('shop-photo-preview');
+        const dirty = !$('shop-photo-dirty') || $('shop-photo-dirty').value === '1';
         if (editId) {
           const it = shopList().find(x => x.id === editId);
-          if (it) Object.assign(it, { name, price, qty, currency, amount: price * qty, image });
+          if (it) {
+            if (it.imagePath && !dirty) {
+              Object.assign(it, { name, price, qty, currency, amount: price * qty }); // 未更動：保留原本 Supabase Storage 路徑圖片，不覆寫
+            } else {
+              Object.assign(it, { name, price, qty, currency, amount: price * qty, image });
+              if (dirty) delete it.imagePath;
+            }
+          }
         } else {
           shopList().push({ id: 's_' + Date.now(), name, price, qty, currency, amount: price * qty, bought: false, image });
         }
@@ -3933,9 +3973,61 @@
     $('shop-price').value = it ? it.price : '';
     $('shop-qty').value = it ? it.qty : 1;
     $('shop-currency').value = it ? curOf(it.currency) : 'TWD';
-    setPhotoField('shop-photo-preview', 'shop-photo-ph', 'shop-photo-url', it && it.image);
+    if ($('shop-photo-dirty')) $('shop-photo-dirty').value = '0';
+    if (it && it.imagePath) {
+      setPhotoField('shop-photo-preview', 'shop-photo-ph', 'shop-photo-url', '');
+      signedUrlFor(it.imagePath).then(url => {
+        if (url && $('shop-photo-dirty') && $('shop-photo-dirty').value === '0' && $('shop-edit-id').value === it.id) {
+          $('shop-photo-preview').src = url; $('shop-photo-preview').classList.remove('hidden');
+          if ($('shop-photo-ph')) $('shop-photo-ph').classList.add('hidden');
+        }
+      });
+    } else {
+      setPhotoField('shop-photo-preview', 'shop-photo-ph', 'shop-photo-url', it && it.image);
+    }
     $('shop-modal').classList.remove('hidden');
   };
+
+  /* ============ 舊版 Supabase Storage 私有儲存桶圖片：解析簽名網址，讓先前已上傳的花費/購物照片能正常顯示 ============ */
+  const PHOTO_BUCKET = 'trip-images';
+  const storageReady = () => !!(supabaseClient && currentUser && supabaseClient.storage);
+  const urlCache = {};
+  const cacheOk = p => urlCache[p] && urlCache[p].exp > Date.now();
+  async function signedUrls(paths) {
+    const need = [...new Set((paths || []).filter(p => p && !cacheOk(p)))];
+    if (!need.length || !storageReady()) return;
+    try {
+      const { data, error } = await supabaseClient.storage.from(PHOTO_BUCKET).createSignedUrls(need, 3600);
+      if (error) throw error;
+      (data || []).forEach(d => { urlCache[d.path] = d.signedUrl && !d.error ? { url: d.signedUrl, exp: Date.now() + 50 * 60e3 } : { url: '', exp: Date.now() + 60e3 }; });
+    } catch (e) { need.forEach(p => { urlCache[p] = { url: '', exp: Date.now() + 60e3 }; }); }
+  }
+  async function signedUrlFor(path) { if (!path) return ''; await signedUrls([path]); return urlCache[path] ? urlCache[path].url : ''; }
+  window.signedUrlFor = signedUrlFor;
+
+  async function hydrateExpenseImages() {
+    const paths = (currentTripData.expenses || []).filter(e => e.photoPath).map(e => e.photoPath);
+    if (!paths.length || !storageReady()) return;
+    await signedUrls(paths);
+    document.querySelectorAll('#expense-list-container [data-photo-path]').forEach(el => {
+      const c = urlCache[el.dataset.photoPath];
+      if (c && c.url && el.tagName !== 'IMG') {
+        const img = document.createElement('img');
+        img.src = c.url; img.dataset.act = 'photo';
+        img.className = 'w-8 h-8 rounded-lg object-cover flex-shrink-0 border border-[#EADBC0]';
+        el.replaceWith(img);
+      }
+    });
+  }
+  async function hydrateShopImages() {
+    const paths = shopList().filter(i => i.imagePath).map(i => i.imagePath);
+    if (!paths.length || !storageReady()) return;
+    await signedUrls(paths);
+    document.querySelectorAll('#shop-list [data-photo-path]').forEach(el => {
+      const c = urlCache[el.dataset.photoPath];
+      if (c && c.url && !el.querySelector('img')) el.innerHTML = `<img src="${esc(c.url)}" class="w-full h-full object-cover">`;
+    });
+  }
 
   /* ============ 圖片壓縮上傳 + 燈箱（花費／購物照片共用） ============ */
   const fmtBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
@@ -3967,24 +4059,25 @@
   window.compressImage = compressImage; window.IMG_LIMITS = IMG_LIMITS;
 
   // 共用：把「檔案上傳／貼上網址／移除」三種輸入方式綁到同一組 預覽圖／佔位圖示 元件
-  function wirePhotoField(fileId, urlId, previewId, phId, clearId, hintId, lim) {
+  function wirePhotoField(fileId, urlId, previewId, phId, clearId, hintId, lim, dirtyId) {
     const showPreview = src => { $(previewId).src = src; $(previewId).classList.remove('hidden'); if ($(phId)) $(phId).classList.add('hidden'); };
     const hidePreview = () => { $(previewId).src = ''; $(previewId).classList.add('hidden'); if ($(phId)) $(phId).classList.remove('hidden'); };
+    const markDirty = () => { if (dirtyId && $(dirtyId)) $(dirtyId).value = '1'; };
     if ($(fileId)) $(fileId).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
         const r = await compressImage(f, lim);
-        showPreview(r.dataUrl);
+        showPreview(r.dataUrl); markDirty();
         if ($(urlId)) $(urlId).value = '';
         if ($(hintId)) $(hintId).textContent = r.changed ? `圖片已自動壓縮：${fmtBytes(r.from)} → ${fmtBytes(r.to)}` : '圖片就緒';
       } catch (err) { showToast(err.message || '無法處理這張圖片', 'error'); e.target.value = ''; }
     };
     if ($(urlId)) $(urlId).oninput = () => {
       const v = $(urlId).value.trim();
-      if (v) { showPreview(v); if ($(fileId)) $(fileId).value = ''; if ($(hintId)) $(hintId).textContent = ''; }
+      if (v) { showPreview(v); markDirty(); if ($(fileId)) $(fileId).value = ''; if ($(hintId)) $(hintId).textContent = ''; }
       else if (!$(fileId) || !$(fileId).files.length) hidePreview();
     };
-    if ($(clearId)) $(clearId).onclick = () => { hidePreview(); if ($(fileId)) $(fileId).value = ''; if ($(urlId)) $(urlId).value = ''; if ($(hintId)) $(hintId).textContent = ''; };
+    if ($(clearId)) $(clearId).onclick = () => { hidePreview(); markDirty(); if ($(fileId)) $(fileId).value = ''; if ($(urlId)) $(urlId).value = ''; if ($(hintId)) $(hintId).textContent = ''; };
   }
   function setPhotoField(previewId, phId, urlId, value) {
     if (value) { $(previewId).src = value; $(previewId).classList.remove('hidden'); if ($(phId)) $(phId).classList.add('hidden'); if ($(urlId)) $(urlId).value = /^https?:/i.test(value) ? value : ''; }
@@ -4011,23 +4104,45 @@
   window.closeLightbox = function () { const m = $('tb-lightbox'); if (m) m.classList.add('hidden'); };
 
   /* ============ 花費照片附件（沿用上面共用的圖片壓縮/燈箱機制） ============ */
-  wirePhotoField('expense-photo-file', 'expense-photo-url', 'expense-photo-preview', 'expense-photo-ph', 'expense-photo-clear', 'expense-photo-hint', IMG_LIMITS.expense);
+  wirePhotoField('expense-photo-file', 'expense-photo-url', 'expense-photo-preview', 'expense-photo-ph', 'expense-photo-clear', 'expense-photo-hint', IMG_LIMITS.expense, 'expense-photo-dirty');
   const _oaePhoto = window.openAddExpenseModal;
-  window.openAddExpenseModal = function () { _oaePhoto(); setPhotoField('expense-photo-preview', 'expense-photo-ph', 'expense-photo-url', ''); };
+  window.openAddExpenseModal = function () {
+    _oaePhoto();
+    if ($('expense-photo-dirty')) $('expense-photo-dirty').value = '0';
+    setPhotoField('expense-photo-preview', 'expense-photo-ph', 'expense-photo-url', '');
+  };
   const _eeiPhoto = window.editExpenseItem;
   window.editExpenseItem = function (id) {
     _eeiPhoto(id);
     const it = (currentTripData.expenses || []).find(e => e.id === id);
-    setPhotoField('expense-photo-preview', 'expense-photo-ph', 'expense-photo-url', it && it.photo);
+    if ($('expense-photo-dirty')) $('expense-photo-dirty').value = '0';
+    if (it && it.photoPath) {
+      setPhotoField('expense-photo-preview', 'expense-photo-ph', 'expense-photo-url', '');
+      signedUrlFor(it.photoPath).then(url => {
+        if (url && $('expense-photo-dirty') && $('expense-photo-dirty').value === '0' && $('expense-edit-id').value === id) {
+          $('expense-photo-preview').src = url; $('expense-photo-preview').classList.remove('hidden');
+          if ($('expense-photo-ph')) $('expense-photo-ph').classList.add('hidden');
+        }
+      });
+    } else {
+      setPhotoField('expense-photo-preview', 'expense-photo-ph', 'expense-photo-url', it && it.photo);
+    }
   };
   const _addExpPhoto = window.handleAddExpense;
   window.handleAddExpense = function (e) {
     e.preventDefault();
     const editId = $('expense-edit-id').value;
     const photo = readPhotoField('expense-photo-preview');
+    const dirty = !$('expense-photo-dirty') || $('expense-photo-dirty').value === '1';
     _addExpPhoto(e);
     const target = editId ? (currentTripData.expenses || []).find(x => x.id === editId) : (currentTripData.expenses || []).slice(-1)[0];
-    if (target) { target.photo = photo; saveTripToCloud(); }
+    if (target) {
+      if (!(target.photoPath && !dirty)) {
+        target.photo = photo;
+        if (dirty) delete target.photoPath;
+      }
+      saveTripToCloud();
+    }
   };
 
   window.pieLeaderLines = {

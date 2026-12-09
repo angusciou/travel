@@ -667,8 +667,8 @@
                         <span>所有專案</span>
                     </button>
                     <button onclick="closeModal('quick-add-modal'); openModal('auth-modal')" class="bg-[#FFFDF8] border border-[#EADBC0] p-2.5 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                        <span class="w-8 h-8 rounded-full bg-[#C9F0DF] text-[#35B27E] flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-user-circle"></i></span>
-                        <span>帳號共編</span>
+                        <span class="w-8 h-8 rounded-full bg-[#C9F0DF] text-[#35B27E] flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-id-card"></i></span>
+                        <span>帳號資訊</span>
                     </button>
                 </div>
             </div>
@@ -827,6 +827,10 @@
                         <label class="block font-bold text-[#2B8A60] mb-0.5">參與分攤成員 (逗號分隔)</label>
                         <input type="text" id="event-expense-participants" placeholder="小明, 小華, 小美" class="w-full border border-[#A4DEC5] bg-white rounded-lg p-1 outline-none">
                     </div>
+                    <div id="event-expense-member-picker" class="hidden space-y-1 bg-white/70 border border-[#A4DEC5] rounded-lg p-1.5">
+                        <p class="text-[9px] font-bold text-[#537868]">共編成員快選（打勾＝分帳成員，●＝付款人）</p>
+                        <div id="event-expense-member-picker-list" class="space-y-1"></div>
+                    </div>
                 </div>
 
                 <button type="submit" id="event-submit-btn" class="w-full bg-[#F3A333] text-white font-bold py-2 rounded-xl shadow-xs">確認新增</button>
@@ -873,6 +877,10 @@
                 <div>
                     <label class="block font-bold text-[#4A2E14] mb-1">參與分攤成員 (以逗號分隔)</label>
                     <input type="text" id="expense-participants" value="小明, 小華, 小美" required class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none" placeholder="小華, 小美">
+                </div>
+                <div id="expense-member-picker" class="hidden space-y-1 bg-[#FDF6E2]/60 border border-[#EADBC0] rounded-lg p-1.5">
+                    <p class="text-[9px] font-bold text-[#8C6A4A]">共編成員快選（打勾＝分帳成員，●＝付款人）</p>
+                    <div id="expense-member-picker-list" class="space-y-1"></div>
                 </div>
                 <div class="space-y-1.5">
                     <label class="block font-bold text-[#4A2E14]">商品照片</label>
@@ -952,11 +960,11 @@
         </div>
     </div>
 
-    <!-- 6. Supabase 帳號與雲端同步設定 -->
+    <!-- 6. Supabase 帳號與雲端同步設定（帳號資訊） -->
     <div id="auth-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-[#FFFDF8] border border-[#EADBC0] rounded-2xl max-w-xs w-full p-4 shadow-xl relative text-xs space-y-3">
             <button onclick="closeModal('auth-modal')" class="absolute top-3 right-3 text-slate-400 text-base"><i class="fa-solid fa-xmark"></i></button>
-            <h3 class="font-bold text-[#4A2E14] text-sm"><i class="fa-solid fa-cloud text-[#F3A333] mr-1"></i> Supabase 雲端共編帳號</h3>
+            <h3 class="font-bold text-[#4A2E14] text-sm"><i class="fa-solid fa-id-card text-[#F3A333] mr-1"></i> 帳號資訊</h3>
             
             <div class="flex border-b border-[#EADBC0] mb-2" id="auth-tab-headers">
                 <button onclick="switchAuthTab('login')" id="tab-login-btn" class="flex-1 pb-1 font-bold text-[#D9821E] border-b-2 border-[#D9821E] text-center">登入</button>
@@ -978,8 +986,15 @@
 
             <div id="auth-logged-in-panel" class="hidden space-y-2">
                 <div class="bg-[#C9F0DF]/50 p-2 rounded-xl border border-[#A4DEC5]">
-                    <p class="text-[#537868] text-[10px]">已連線雲端帳號：</p>
+                    <p class="text-[#537868] text-[10px]">帳號 (Email)：</p>
                     <p class="font-bold text-[#2B8A60] text-xs truncate" id="logged-user-display"></p>
+                </div>
+                <div class="bg-[#FDF6E2] p-2 rounded-xl border border-[#EADBC0] space-y-1.5">
+                    <label class="block font-bold text-[#4A2E14]">暱稱／姓名 <span class="font-normal text-[#8C6A4A]">(共編成員會看到這個名稱)</span></label>
+                    <div class="flex gap-1.5">
+                        <input type="text" id="account-nickname-input" maxlength="20" class="min-w-0 flex-1 border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none">
+                        <button onclick="handleSaveNickname()" class="bg-[#F3A333] hover:bg-[#E09122] text-white font-bold px-3 rounded-lg">儲存</button>
+                    </div>
                 </div>
                 <button onclick="handleUserLogout()" class="w-full bg-[#FDF6E2] border border-[#EADBC0] text-[#4A2E14] font-bold py-1.5 rounded-xl">登出帳號</button>
             </div>
@@ -2143,6 +2158,24 @@
             goHomeLanding();
         };
 
+        window.handleSaveNickname = async function() {
+            if (!currentUser || !supabaseClient) { showToast('請先登入帳號', 'error'); return; }
+            const input = document.getElementById('account-nickname-input');
+            const nick = input ? input.value.trim() : '';
+            if (!nick) { showToast('請輸入暱稱', 'error'); return; }
+            try {
+                const { data, error } = await supabaseClient.auth.updateUser({ data: { nickname: nick } });
+                if (error) throw error;
+                currentUser.user_metadata = Object.assign({}, currentUser.user_metadata, { nickname: nick });
+                if (data && data.user) currentUser = data.user;
+                if (window.syncMyNickname) window.syncMyNickname();
+                if (window.renderMemberPickers) window.renderMemberPickers();
+                showToast('暱稱已更新，共編專案會自動帶入', 'success');
+            } catch (err) {
+                showToast('暱稱更新失敗: ' + (err.message || ''), 'error');
+            }
+        };
+
         window.exportTripJSON = function() {
             const blob = new Blob([JSON.stringify(currentTripData, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -2201,7 +2234,11 @@
                 if (loggedPanel) loggedPanel.classList.toggle('hidden', !isAuthed);
                 if (loginForm) loginForm.classList.toggle('hidden', isAuthed);
                 if (tabHeaders) tabHeaders.classList.toggle('hidden', isAuthed);
-                if (isAuthed) setElText('logged-user-display', currentUser.email);
+                if (isAuthed) {
+                    setElText('logged-user-display', currentUser.email);
+                    const nickInput = document.getElementById('account-nickname-input');
+                    if (nickInput) nickInput.value = (currentUser.user_metadata && currentUser.user_metadata.nickname) || '';
+                }
             }
             if (id === 'project-modal') loadProjectList();
             const modalEl = document.getElementById(id);
@@ -3967,6 +4004,46 @@
 
   const _rtdFinal = window.renderTripData;
   window.renderTripData = function () { _rtdFinal(); renderShopping(); renderHomeJournalDecor(); };
+
+  /* ============ 共編成員快選（花費／行程連動花費共用）：直接勾選共編帳號暱稱代入付款人／分帳成員 ============ */
+  function renderMemberPicker(prefix) {
+    const box = $(prefix + '-member-picker');
+    const list = $(prefix + '-member-picker-list');
+    const payerInput = $(prefix + '-payer');
+    const partsInput = $(prefix + '-participants');
+    if (!box || !list || !payerInput || !partsInput) return;
+    const members = tripMembers();
+    if (!members.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const curPayer = payerInput.value.trim();
+    const curParts = new Set((partsInput.value || '').split(',').map(s => s.trim()).filter(Boolean));
+    list.innerHTML = members.map(m => `
+      <label class="flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" data-role="part" data-name="${esc(m.name)}" ${curParts.has(m.name) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0">
+        <input type="radio" name="${prefix}-payer-radio" data-role="payer" data-name="${esc(m.name)}" ${curPayer === m.name ? 'checked' : ''} class="w-3.5 h-3.5 accent-orange-500 flex-shrink-0">
+        <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(m.name)}</span>
+        <span class="text-[9px] text-slate-400 truncate max-w-[90px]">${esc(m.email)}</span>
+      </label>`).join('');
+    list.onchange = e => {
+      const t = e.target; if (!t || !t.dataset || !t.dataset.role) return;
+      if (t.dataset.role === 'payer') { payerInput.value = t.dataset.name; }
+      else {
+        const checked = Array.from(list.querySelectorAll('[data-role="part"]')).filter(cb => cb.checked).map(cb => cb.dataset.name);
+        partsInput.value = checked.join(', ');
+      }
+    };
+  }
+  window.renderMemberPickers = function () { renderMemberPicker('expense'); renderMemberPicker('event-expense'); };
+
+  const _oaeMember = window.openAddExpenseModal;
+  window.openAddExpenseModal = function () { _oaeMember(); renderMemberPicker('expense'); };
+  const _eeiMember = window.editExpenseItem;
+  window.editExpenseItem = function (id) { _eeiMember(id); renderMemberPicker('expense'); };
+  const _oaevMember = window.openAddEventModal;
+  window.openAddEventModal = function () { _oaevMember(); renderMemberPicker('event-expense'); };
+  const _eiiMember = window.editItineraryItem;
+  window.editItineraryItem = function (id) { _eiiMember(id); renderMemberPicker('event-expense'); };
+
   renderTripData();
 })();
 </script>

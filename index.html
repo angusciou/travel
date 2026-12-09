@@ -3207,7 +3207,10 @@
     showToast('已匯入未登入時的專案', 'success');
   };
 
-  document.querySelectorAll('button[onclick^="closeModal"]').forEach(b => { b.textContent = '✕'; });
+  document.querySelectorAll('button[onclick^="closeModal"]').forEach(b => {
+    const oc = b.getAttribute('onclick') || '';
+    if (!oc.includes(';')) b.textContent = '✕';
+  });
 
   /* ============ 手帳風首頁動態更新：最新旅程標題、夥伴方塊便利貼 ============ */
   function renderHomeJournalDecor() {

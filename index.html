@@ -8,10 +8,20 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="旅書">
-    
+
+    <!-- Favicon（瀏覽器分頁圖示） -->
+    <link rel="icon" href="icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+    <!-- iOS「加入主畫面」圖示（手機安裝App時使用） -->
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+
     <!-- 內嵌 PWA Manifest -->
     <script>
         try {
+            // 用絕對網址，確保從 blob: manifest 裡也能正確解析圖示路徑
+            const iconUrl = (name) => new URL('icons/' + name, document.baseURI).href;
             const manifestData = {
                 "name": "旅書 TravelBook 手帳共編版",
                 "short_name": "旅書",
@@ -19,11 +29,12 @@
                 "display": "standalone",
                 "background_color": "#FBF7EE",
                 "theme_color": "#F3A333",
-                "icons": [{
-                    "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23F3C677'/%3E%3Ccircle cx='38' cy='46' r='5' fill='%234A2E14'/%3E%3Ccircle cx='62' cy='46' r='5' fill='%234A2E14'/%3E%3Cpath d='M42 60 Q50 68 58 60' stroke='%234A2E14' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E",
-                    "sizes": "192x192",
-                    "type": "image/svg+xml"
-                }]
+                "icons": [
+                    { "src": iconUrl('icon-192.png'), "sizes": "192x192", "type": "image/png", "purpose": "any" },
+                    { "src": iconUrl('icon-192.png'), "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+                    { "src": iconUrl('icon-512.png'), "sizes": "512x512", "type": "image/png", "purpose": "any" },
+                    { "src": iconUrl('icon-512.png'), "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+                ]
             };
             const blob = new Blob([JSON.stringify(manifestData)], {type: 'application/json'});
             const link = document.createElement('link');

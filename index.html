@@ -2134,20 +2134,24 @@
             const partsStr = document.getElementById('expense-participants').value;
             const participants = partsStr ? partsStr.split(',').map(s => s.trim()).filter(Boolean) : [payer];
 
+            let target;
             if (editId) {
-                const item = (currentTripData.expenses || []).find(ex => ex.id === editId);
-                if (item) {
-                    item.title = title; item.amount = amount; item.currency = currency; item.date = date;
-                    item.payer = payer; item.category = cat; item.splitMode = splitMode; item.participants = participants;
+                target = (currentTripData.expenses || []).find(ex => ex.id === editId);
+                if (target) {
+                    target.title = title; target.amount = amount; target.currency = currency; target.date = date;
+                    target.payer = payer; target.category = cat; target.splitMode = splitMode; target.participants = participants;
                 }
                 showToast('記帳修改成功', 'success');
             } else {
-                currentTripData.expenses.push({ id: 'ex_' + Date.now(), title, amount, currency, date, payer, category: cat, splitMode, participants });
+                target = { id: 'ex_' + Date.now(), title, amount, currency, date, payer, category: cat, splitMode, participants };
+                currentTripData.expenses.push(target);
                 showToast('記帳新增成功', 'success');
             }
 
-            saveTripToCloud();
+            // 注意：這裡刻意不呼叫 saveTripToCloud()——後面還有付款方式／收據照片的 wrapper 會接著補完同一筆資料，
+            // 存檔只在最外層（最後執行）的 wrapper 做一次，避免同一次送出觸發好幾次重複的雲端同步。
             closeModal('add-expense-modal');
+            return target;
         };
 
         window.deleteExpenseItem = function(id) {
@@ -3985,22 +3989,20 @@
   const _addExpFix = window.handleAddExpense;
   window.handleAddExpense = function (e) {
     e.preventDefault();
-    const editId = $('expense-edit-id').value;
     const method = $('expense-method').value === 'card' ? 'card' : 'cash';
     const cardNote = $('expense-card-note').value.trim();
     if ($('expense-split-mode').value === 'self') {
       $('expense-participants').disabled = false;
       $('expense-participants').value = $('expense-payer').value.trim();
     }
-    _addExpFix(e);
-    const target = editId
-      ? (currentTripData.expenses || []).find(x => x.id === editId)
-      : (currentTripData.expenses || []).slice(-1)[0];
+    // 用原本函式直接回傳的那筆資料物件，不再靠 editId 或「陣列最後一筆」反查——
+    // 若送出被原本函式擋下（例如沒有填付款人）會回傳 falsy，這裡就不會繼續補資料、也不會誤存檔。
+    const target = _addExpFix(e);
     if (target) {
       target.paymentMethod = method;
       target.cardNote = method === 'card' ? cardNote : '';
-      saveTripToCloud();
     }
+    return target;
   };
   function applyHomeBg() {
     const home = $('page-home'); if (!home) return;
@@ -4293,16 +4295,15 @@
   const _addExpPhoto = window.handleAddExpense;
   window.handleAddExpense = function (e) {
     e.preventDefault();
-    const editId = $('expense-edit-id').value;
     const photo = readPhotoField('expense-photo-preview');
     const dirty = !$('expense-photo-dirty') || $('expense-photo-dirty').value === '1';
-    _addExpPhoto(e);
-    const target = editId ? (currentTripData.expenses || []).find(x => x.id === editId) : (currentTripData.expenses || []).slice(-1)[0];
+    const target = _addExpPhoto(e);
     if (target) {
       if (!(target.photoPath && !dirty)) {
         target.photo = photo;
         if (dirty) delete target.photoPath;
       }
+      // 整個送出流程（基本資料／付款方式／收據照片）到這裡才真正完整，只在這裡存檔一次。
       saveTripToCloud();
     }
   };

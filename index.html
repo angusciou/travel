@@ -2424,7 +2424,11 @@
   const emailOfName = name => { const m = tripMembers().find(x => x.name === name); return m ? m.email : normEmail((currentTripData.memberEmails || {})[name]); };
   const confBroken = () => enforcePerm() && !!window.__confErr;
   const canConfirm = name => !enforcePerm() || (!confBroken() && !!myEmail() && emailOfName(name) === myEmail());
-  const skeyOf = (t, cur) => { const d = emailOfName(t.debtor), c = emailOfName(t.creditor); return d && c ? JSON.stringify([d, c, t.cents, cur]) : ''; };
+  // 注意：用 remainingCents（扣除已鎖定結清金額後的「尚待確認」差額）當作確認用的 key，
+  // 而不是用當下計算出的完整淨額（t.cents）。這樣雙方確認完成、金額被鎖定之後，
+  // 即使之後又新增花費讓淨額變動，也只會針對「新增的差額」重新要求雙方確認，
+  // 不會讓已經確認過的部分看起來又變回未付款。
+  const skeyOf = (t, cur) => { const d = emailOfName(t.debtor), c = emailOfName(t.creditor); return d && c ? JSON.stringify([d, c, t.remainingCents, cur]) : ''; };
   const confOf = v => v === true ? { paid: { by: '', at: 0 }, received: { by: '', at: 0 } } : (v && typeof v === 'object' ? v : {});
 
   window.__confs = {}; window.__confErr = '';
@@ -2457,14 +2461,33 @@
   }
   window.fetchConfirmations = fetchConfirmations;
 
+  // 把一筆「雙方都已確認」的款項金額，累加鎖定進 settlementsLocked，之後即使淨額變動也不會被取消。
+  // pairKey 用排序後的 [x, y, cur]，跟 settlementBlock 裡用來比對鎖定金額的 key 一致，
+  // 但實際鎖定紀錄仍保留方向性（debtor/creditor），避免欠款方向顛倒時誤疊加。
+  function bankSettlement(d, c, cur, amountCents) {
+    if (!(amountCents > 0)) return;
+    const [x, y] = [d, c].slice().sort();
+    const pairKey = JSON.stringify([x, y, cur]);
+    if (!currentTripData.settlementsLocked) currentTripData.settlementsLocked = {};
+    const prior = currentTripData.settlementsLocked[pairKey];
+    const priorCents = (prior && prior.debtor === d && prior.creditor === c) ? prior.cents : 0;
+    currentTripData.settlementsLocked[pairKey] = { debtor: d, creditor: c, cents: priorCents + amountCents, lockedAt: Date.now() };
+  }
+
   window.toggleSettlementConfirm = async function (key, role, checked, el) {
     const ds = (el && el.dataset) || {}; let d = ds.d, c = ds.c;
     if (d === undefined) { try { [d, c] = JSON.parse(key); } catch (e) { return; } }
     const name = role === 'paid' ? c : d, label = role === 'paid' ? '已付款' : '已收款';
     if (!canConfirm(name)) { showToast(`「${label}」只能由${role === 'paid' ? '收款人' : '付款人'}「${name}」本人勾選`, 'error'); renderExpenses(); return; }
+    // 取出 key 裡的 remainingCents／幣別，用來判斷「這次確認完成時」要鎖定多少金額
+    let remainingCents = 0, cur = '';
+    try { const parsed = JSON.parse(key); remainingCents = Number(parsed[2]) || 0; cur = parsed[3] || ''; } catch (e) {}
+    const otherRole = role === 'paid' ? 'received' : 'paid';
     if (enforcePerm()) {
       const sk = ds.skey;
       if (!sk || !supabaseClient) { showToast('這筆款項的付款人或收款人沒有對應的帳號，無法確認', 'error'); renderExpenses(); return; }
+      // 在套用這次變更之前，先看對方那個角色本來是否已經確認過
+      const otherAlreadyConfirmed = !!window.__confs[confKey(sk, otherRole)];
       try {
         if (checked) {
           const { error } = await supabaseClient.from('trip_confirmations').insert({ trip_id: currentTripId, key: sk, role, by_email: myEmail() });
@@ -2477,13 +2500,28 @@
         const m = String((e && (e.message || e.code)) || '');
         showToast(/trip_confirmations|42P01|schema cache/.test(m) ? '尚未建立 trip_confirmations 資料表' : '確認失敗：' + m, 'error');
       }
+      if (checked && otherAlreadyConfirmed) {
+        // 雙方都確認了：把這筆金額鎖定起來，並清掉現在已經多餘的原始確認紀錄
+        bankSettlement(d, c, cur, remainingCents);
+        try { await supabaseClient.from('trip_confirmations').delete().eq('trip_id', currentTripId).eq('key', sk); } catch (e) {}
+        saveTripToCloud();
+      }
       await fetchConfirmations(true); renderExpenses(); return;
     }
     if (!currentTripData.settlementsPaid) currentTripData.settlementsPaid = {};
     const rec = confOf(currentTripData.settlementsPaid[key]);
+    const otherAlreadyConfirmedLocal = !!rec[otherRole];
     const next = { paid: rec.paid || null, received: rec.received || null };
     next[role] = checked ? { by: myEmail(), at: Date.now() } : null;
-    if (!next.paid && !next.received) delete currentTripData.settlementsPaid[key]; else currentTripData.settlementsPaid[key] = next;
+    if (checked && otherAlreadyConfirmedLocal) {
+      // 雙方都確認了：鎖定金額，並清掉這筆已經多餘的原始確認紀錄（而不是留著一個已結清但還顯示勾選框的項目）
+      bankSettlement(d, c, cur, remainingCents);
+      delete currentTripData.settlementsPaid[key];
+    } else if (!next.paid && !next.received) {
+      delete currentTripData.settlementsPaid[key];
+    } else {
+      currentTripData.settlementsPaid[key] = next;
+    }
     saveTripToCloud();
   };
 
@@ -2532,13 +2570,32 @@
     if (!list.length) return head + '<p class="text-[#8C6A4A] text-center py-2">目前沒有待結算的分帳款項</p>';
 
     if (!currentTripData.settlementsPaid) currentTripData.settlementsPaid = {};
-    const keyOf = t => JSON.stringify([t.debtor, t.creditor, t.cents, cur]);
+    if (!currentTripData.settlementsLocked) currentTripData.settlementsLocked = {};
+    const locks = currentTripData.settlementsLocked;
+    // 雙方都確認付款/收款後，把確認當下的金額「鎖定」存起來（見 toggleSettlementConfirm）。
+    // 這裡用鎖定金額去扣掉目前算出來的完整淨額，只把「扣除已鎖定部分後還剩多少」(remainingCents)
+    // 當作這筆款項實際待確認的金額：已鎖定的部分會顯示成唯讀的「已結清」紀錄、不能再取消；
+    // 若扣除後還有餘額（代表鎖定之後又新增了花費），則視為一筆全新的待確認款項。
+    list.forEach(t => {
+      const [x, y] = [t.debtor, t.creditor].slice().sort();
+      const pairKey = JSON.stringify([x, y, cur]);
+      t.pairKey = pairKey;
+      const lock = locks[pairKey];
+      if (lock && lock.debtor === t.debtor && lock.creditor === t.creditor) {
+        t.lockedCents = Math.min(lock.cents, t.cents);
+        t.lockedAt = lock.lockedAt;
+      } else {
+        t.lockedCents = 0;
+      }
+      t.remainingCents = Math.max(0, t.cents - t.lockedCents);
+    });
+    const keyOf = t => JSON.stringify([t.debtor, t.creditor, t.remainingCents, cur]);
 
     const sum = {};
     const S = n => (sum[n] = sum[n] || { pay: 0, recv: 0 });
     list.forEach(t => { S(t.debtor).pay += t.cents; S(t.creditor).recv += t.cents; });
     const totalAll = list.reduce((s, t) => s + t.cents, 0);
-    const unpaid = list.filter(t => !settledNow(t, cur, keyOf(t))).reduce((s, t) => s + t.cents, 0);
+    const unpaid = list.filter(t => t.remainingCents > 0).reduce((s, t) => s + t.remainingCents, 0);
     const netSum = Object.values(sum).reduce((s, v) => s + v.recv - v.pay, 0);
     const mixed = (expenses || []).some(e => curOf(e.currency) !== cur);
     const rateNote = mixed ? `<div class="text-[10px] text-[#8C6A4A]">所有金額已統一換算為${CUR[cur].name}（1 日圓 = ${getRate()} 台幣）後計算。</div>` : '';
@@ -2550,24 +2607,35 @@
     Object.keys(byDebtor).sort().forEach(d => {
       html += `<div class="border border-[#EADBC0] rounded-xl overflow-hidden"><div class="bg-[#FDF6E2] px-2 py-1 font-bold text-[#4A2E14] flex justify-between"><span>${esc(d)} 應付</span><span>${F(sum[d].pay)}</span></div>`;
       byDebtor[d].sort((a, b) => a.creditor.localeCompare(b.creditor)).forEach(t => {
-        const k = keyOf(t), c = confState(t, cur, k), both = !!(c.paid && c.received), g = t.g;
+        const g = t.g;
         const line = (from, to) => g.items.filter(i => i.debtor === from && i.creditor === to)
           .map(i => `${esc(from)} 欠 ${esc(to)}：${esc(i.title)} ${F(i.cents)}${i.from !== cur ? `（原 ${fmtMoney(i.orig, i.from)}）` : ''}`).join('；');
         const fwd = line(t.debtor, t.creditor), back = line(t.creditor, t.debtor);
         const detail = [fwd, back].filter(Boolean).join('<br>') + (back ? '<br>→ 抵銷後如上' : '');
+        const lockedNote = t.lockedCents > 0 ? `<p class="text-[9px] text-[#2B8A60] mt-0.5">✓ 其中 ${F(t.lockedCents)} 已於${t.lockedAt ? fmtTime(t.lockedAt) : ''}雙方確認鎖定結清，不會再被取消</p>` : '';
+        if (t.remainingCents <= 0) {
+          // 這筆款項已經完全被鎖定紀錄覆蓋，沒有待確認的部分了：只顯示唯讀的已結清紀錄，不再提供可取消的勾選框
+          html += `<div class="px-2 py-1.5 border-t border-[#EADBC0]/60 bg-[#C9F0DF]/40">
+            <div class="flex items-center justify-between"><span class="line-through text-[#8C6A4A]">${esc(t.debtor)} 需支付給 ${esc(t.creditor)}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.lockedCents)}</span></div>
+            <p class="text-[10px] mt-0.5"><span class="text-[#2B8A60] font-bold">✓ 雙方已互相確認，已結清並鎖定</span></p>
+            <p class="text-[9px] text-[#8C6A4A] leading-relaxed">${detail}</p></div>`;
+          return;
+        }
+        const k = keyOf(t), c = confState(t, cur, k), both = !!(c.paid && c.received);
         const cb = (role, name, rec) => {
           const can = canConfirm(name), label = role === 'paid' ? '已付款' : '已收款';
           return `<label class="flex items-center gap-1 ${can ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}">
             <input type="checkbox" data-key="${esc(k)}" data-role="${role}" data-d="${esc(t.debtor)}" data-c="${esc(t.creditor)}" data-skey="${esc(skeyOf(t, cur))}" ${rec ? 'checked' : ''} ${can ? '' : 'disabled'} class="w-4 h-4 accent-amber-600">
             <span class="font-bold">${label}</span><span class="text-[9px] text-[#8C6A4A]">（由${role === 'paid' ? '收款人' : '付款人'} ${esc(name)} 確認${rec && rec.at ? '・' + fmtTime(rec.at) : ''}）</span></label>`;
         };
-        const status = both ? '<span class="text-[#2B8A60] font-bold">✓ 雙方已互相確認，已結清</span>'
+        const status = both ? '<span class="text-[#2B8A60] font-bold">✓ 雙方已互相確認，已結清並鎖定</span>'
           : c.paid ? '<span class="text-[#D9821E]">收款人已確認對方付款，等待付款人確認已收款</span>'
           : c.received ? '<span class="text-[#D9821E]">付款人已確認對方收款，等待收款人確認已付款</span>' : '';
         html += `<div class="px-2 py-1.5 border-t border-[#EADBC0]/60 ${both ? 'bg-[#C9F0DF]/40' : ''}">
-          <div class="flex items-center justify-between"><span class="${both ? 'line-through text-[#8C6A4A]' : 'font-bold text-[#4A2E14]'}">${esc(t.debtor)} 需支付給 ${esc(t.creditor)}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.cents)}</span></div>
+          <div class="flex items-center justify-between"><span class="${both ? 'line-through text-[#8C6A4A]' : 'font-bold text-[#4A2E14]'}">${esc(t.debtor)} 需支付給 ${esc(t.creditor)}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.remainingCents)}</span></div>
           <div class="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-[11px] text-[#4A2E14]">${cb('paid', t.creditor, c.paid)}${cb('received', t.debtor, c.received)}</div>
           <p class="text-[10px] mt-0.5">${status}</p>
+          ${lockedNote}
           <p class="text-[9px] text-[#8C6A4A] leading-relaxed">${detail}</p></div>`;
       });
       html += '</div>';

@@ -797,6 +797,7 @@
                 
                 <div class="bg-[#E2D8FA]/40 p-2.5 rounded-xl border border-[#C6B6F0] space-y-1">
                     <label class="block font-bold text-[#4A2E14]"><i class="fa-solid fa-user-gear mr-1 text-[#8B6CE8]"></i> 共編授權帳號 (Email)</label>
+                    <div id="edit-trip-collab-list" class="space-y-1 mb-1"></div>
                     <div id="edit-trip-friend-picker-wrap" class="hidden space-y-1 bg-white/60 border border-[#C6B6F0] rounded-lg p-2 mb-1">
                         <p class="text-[10px] font-bold text-[#6B4EC7]"><i class="fa-solid fa-user-group mr-1"></i> 勾選好友即加入共編</p>
                         <div id="edit-trip-friend-picker" class="space-y-1 max-h-28 overflow-y-auto"></div>
@@ -2314,6 +2315,7 @@
                 document.getElementById('input-trip-notes').value = currentTripData.notes;
                 switchEditCoverMode('url');
                 if (window.renderEditTripFriendPicker) window.renderEditTripFriendPicker();
+                if (window.renderCollaboratorManageList) window.renderCollaboratorManageList();
             }
             if (id === 'new-project-modal') {
                 const _d = new Date(), today = `${_d.getFullYear()}-${String(_d.getMonth()+1).padStart(2,'0')}-${String(_d.getDate()).padStart(2,'0')}`;
@@ -4727,6 +4729,39 @@
       </label>`).join('');
   }
   window.renderEditTripFriendPicker = renderEditTripFriendPicker;
+
+  /* ============ 移除共編者（只有旅程擁有者可以操作） ============ */
+  function renderCollaboratorManageList() {
+    const box = $('edit-trip-collab-list'); if (!box) return;
+    const list = (currentTripData.collaborators || []).map(normEmail).filter(Boolean);
+    if (!list.length) { box.innerHTML = ''; return; }
+    const owner = isTripOwner();
+    box.innerHTML = list.map(email => {
+      const mem = tripMembers().find(m => m.email === email);
+      const label = mem ? dn(mem.name) : email;
+      return `<div class="flex items-center justify-between bg-white/70 border border-[#C6B6F0] rounded-lg px-2 py-1">
+        <div class="min-w-0"><p class="font-bold text-[#4A2E14] text-[11px] truncate">${esc(label)}</p><p class="text-[9px] text-[#6B4EC7] truncate">${esc(email)}</p></div>
+        ${owner ? `<button type="button" onclick="removeCollaborator('${esc(email)}')" class="text-slate-300 hover:text-red-500 p-1 flex-shrink-0" title="移除共編權限"><i class="fa-solid fa-user-slash"></i></button>` : ''}
+      </div>`;
+    }).join('');
+  }
+  window.renderCollaboratorManageList = renderCollaboratorManageList;
+
+  window.removeCollaborator = function (email) {
+    if (!isTripOwner()) { showToast('只有旅程擁有者可以移除共編者', 'error'); renderCollaboratorManageList(); return; }
+    const target = normEmail(email);
+    const mem = tripMembers().find(m => m.email === target);
+    const label = mem ? dn(mem.name) : target;
+    if (!confirm(`確定要移除「${label}」的共編權限嗎？移除後對方將無法再查看或編輯此旅程。`)) return;
+    currentTripData.collaborators = (currentTripData.collaborators || []).filter(e => normEmail(e) !== target);
+    // 同步更新編輯視窗裡的手動輸入欄與好友勾選，避免稍後按「儲存」時又把剛移除的人加回來
+    const manual = $('input-trip-collaborators');
+    if (manual) manual.value = currentTripData.collaborators.join(', ');
+    document.querySelectorAll('#edit-trip-friend-picker [data-friend-email]').forEach(cb => { if (normEmail(cb.dataset.friendEmail) === target) cb.checked = false; });
+    saveTripToCloud();
+    showToast('已移除共編者', 'success');
+    renderCollaboratorManageList();
+  };
 
   renderTripData();
 })();

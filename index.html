@@ -854,7 +854,13 @@
                         <input type="checkbox" id="event-link-expense" checked class="w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer">
                     </div>
                     <div class="grid grid-cols-2 gap-2">
-                        <div><label class="block font-bold text-[#2B8A60] mb-0.5">實際付款人</label><input type="text" id="event-expense-payer" placeholder="例: 小明" class="w-full border border-[#A4DEC5] bg-white rounded-lg p-1 outline-none"></div>
+                        <div><label class="block font-bold text-[#2B8A60] mb-0.5">實際付款人</label>
+                            <select id="event-expense-payer-select" onchange="window.onPayerSelectChange && window.onPayerSelectChange('event-expense')" class="w-full border border-[#A4DEC5] bg-white rounded-lg p-1 outline-none">
+                                <option value="__custom__">✏️ 自行輸入...</option>
+                            </select>
+                            <input type="text" id="event-expense-payer-custom" maxlength="20" placeholder="輸入付款人姓名" oninput="window.onPayerCustomInput && window.onPayerCustomInput('event-expense')" class="hidden mt-1 w-full border border-[#A4DEC5] bg-white rounded-lg p-1 outline-none">
+                            <input type="hidden" id="event-expense-payer">
+                        </div>
                         <div>
                             <label class="block font-bold text-[#2B8A60] mb-0.5">分帳模式</label>
                             <select id="event-expense-split-mode" class="w-full border border-[#A4DEC5] bg-white rounded-lg p-1 outline-none">
@@ -901,7 +907,13 @@
                         </select>
                         <input id="expense-category-custom" type="text" maxlength="20" placeholder="輸入自訂分類名稱" class="hidden mt-1 w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none">
                     </div>
-                    <div><label class="block font-bold text-[#4A2E14] mb-1">實際付款人</label><input type="text" id="expense-payer" placeholder="例: 小明" required class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div>
+                    <div><label class="block font-bold text-[#4A2E14] mb-1">實際付款人</label>
+                        <select id="expense-payer-select" onchange="window.onPayerSelectChange && window.onPayerSelectChange('expense')" class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none">
+                            <option value="__custom__">✏️ 自行輸入...</option>
+                        </select>
+                        <input type="text" id="expense-payer-custom" maxlength="20" placeholder="輸入付款人姓名" oninput="window.onPayerCustomInput && window.onPayerCustomInput('expense')" class="hidden mt-1 w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none">
+                        <input type="hidden" id="expense-payer">
+                    </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div><label class="block font-bold text-[#4A2E14] mb-1">付款方式</label><select id="expense-method" class="w-full border border-[#EADBC0] rounded-lg p-1.5 outline-none bg-[#FDF6E2]"><option value="cash">💵 現金</option><option value="card">💳 刷卡</option></select></div>
@@ -2114,6 +2126,7 @@
             const currency = (document.getElementById('expense-currency') || {}).value === 'JPY' ? 'JPY' : 'TWD';
             const date = document.getElementById('expense-date').value;
             const payer = document.getElementById('expense-payer').value.trim();
+            if (!payer) { showToast('請選擇或輸入實際付款人', 'error'); return; }
             const catRaw = document.getElementById('expense-category').value;
             const catCustomEl = document.getElementById('expense-category-custom');
             const cat = catRaw === '__custom__' ? ((catCustomEl && catCustomEl.value.trim()) || 'other') : catRaw;
@@ -2536,7 +2549,10 @@
     if (!(currentTripData.collaborators || []).length) return;
     if (isTripOwner() && !currentTripData.ownerEmail) currentTripData.ownerEmail = myEmail();
     const me = myEmail(), mine = tripMembers().find(m => m.email === me); if (!mine) return;
-    if (String((currentTripData.memberNames || {})[me] || '').trim() === nick) return;
+    // 預設顯示「這個帳號在這趟旅程裡已經設定過的名稱」（不論是誰設定的——專案擁有者加入共編時給的暱稱、
+    // 或是這個帳號自己之前登入時同步過的暱稱），只有在這趟旅程裡「還沒有特別設定過名稱」時，
+    // 才用這個帳號擁有者自己在個人資料裡輸入的暱稱帶入。一旦這趟旅程已經有名稱了，之後自己登入也不會再被覆蓋掉。
+    if (String((currentTripData.memberNames || {})[me] || '').trim()) return;
     if (!currentTripData.memberNames) currentTripData.memberNames = {};
     currentTripData.memberNames[me] = nick;
     renameMemberInData(mine.name, tripMembers().find(m => m.email === me).name);
@@ -4314,30 +4330,75 @@
     (currentTripData.itinerary || []).forEach(i => { addName(i.expensePayer); (i.expenseParticipants || []).forEach(addName); });
     return Object.values(byName);
   }
+  // 「實際付款人」改回上面的輸入欄位，但做成下拉選單：選單選項＝目前的專案成員，選「✏️ 自行輸入...」才會出現文字框。
+  // 實際儲存的值仍然寫回原本的 #prefix-payer（這次改成隱藏欄位），handleAddExpense/handleAddEvent 等既有程式完全不需要再改。
+  window.onPayerSelectChange = function (prefix) {
+    const sel = $(prefix + '-payer-select'), custom = $(prefix + '-payer-custom'), hidden = $(prefix + '-payer');
+    if (!sel || !hidden) return;
+    if (sel.value === '__custom__') {
+      if (custom) { custom.classList.remove('hidden'); hidden.value = custom.value.trim(); custom.focus(); }
+    } else {
+      if (custom) { custom.classList.add('hidden'); custom.value = ''; }
+      hidden.value = sel.value;
+    }
+  };
+  window.onPayerCustomInput = function (prefix) {
+    const custom = $(prefix + '-payer-custom'), hidden = $(prefix + '-payer');
+    if (!custom || !hidden) return;
+    hidden.value = custom.value.trim();
+  };
+
   function renderMemberPicker(prefix) {
     const box = $(prefix + '-member-picker');
     const list = $(prefix + '-member-picker-list');
-    const payerInput = $(prefix + '-payer');
+    const payerHidden = $(prefix + '-payer');
+    const payerSelect = $(prefix + '-payer-select');
+    const payerCustom = $(prefix + '-payer-custom');
     const partsInput = $(prefix + '-participants');
-    if (!box || !list || !payerInput || !partsInput) return;
+    if (!payerHidden || !partsInput) return;
     const members = allMemberCandidates();
+
+    // 填入「實際付款人」下拉選單：選項＝目前的專案成員；若目前值不在清單內（全新的名字、或尚未選過），
+    // 自動切到「自行輸入」並把文字框帶出目前的值，不會把既有資料洗掉。
+    if (payerSelect) {
+      const curPayerVal = payerHidden.value.trim();
+      const inList = members.some(m => m.name === curPayerVal);
+      payerSelect.innerHTML = members.map(m => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('') + `<option value="__custom__">✏️ 自行輸入...</option>`;
+      if (curPayerVal && inList) {
+        payerSelect.value = curPayerVal;
+        if (payerCustom) { payerCustom.classList.add('hidden'); payerCustom.value = ''; }
+      } else {
+        payerSelect.value = '__custom__';
+        if (payerCustom) { payerCustom.classList.remove('hidden'); payerCustom.value = curPayerVal; }
+      }
+    }
+
+    if (!box || !list) return;
     if (!members.length) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
-    const curPayer = payerInput.value.trim();
     const curParts = new Set((partsInput.value || '').split(',').map(s => s.trim()).filter(Boolean));
+    // 還沒對應到共編帳號的「舊名字」，可以直接在這裡選「這其實是同一個人」，馬上合併顯示（寫進 memberEmails，只有專案擁有者能設定）
+    const accountOptions = members.filter(m => m.email);
+    const canMap = isTripOwner() && accountOptions.length > 0;
     list.innerHTML = members.map(m => `
-      <label class="flex items-center gap-1.5 cursor-pointer">
-        <input type="checkbox" data-role="part" data-name="${esc(m.name)}" ${curParts.has(m.name) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0">
-        <input type="radio" name="${prefix}-payer-radio" data-role="payer" data-name="${esc(m.name)}" ${curPayer === m.name ? 'checked' : ''} class="w-3.5 h-3.5 accent-orange-500 flex-shrink-0">
-        <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(m.name)}</span>
-        ${m.email ? `<span class="text-[9px] text-slate-400 truncate max-w-[90px]">${esc(m.email)}</span>` : ''}
-      </label>`).join('');
+      <div class="flex items-center gap-1.5">
+        <label class="flex items-center gap-1.5 cursor-pointer flex-1 min-w-0">
+          <input type="checkbox" data-role="part" data-name="${esc(m.name)}" ${curParts.has(m.name) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0">
+          <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(m.name)}</span>
+          ${m.email ? `<span class="text-[9px] text-slate-400 truncate max-w-[90px]">${esc(m.email)}</span>` : ''}
+        </label>
+        ${(!m.email && canMap) ? `<select data-legacy-map="${esc(m.name)}" title="若這個舊名字其實跟某個帳號是同一個人，選起來就會合併顯示" class="text-[9px] border border-[#EADBC0] rounded p-0.5 bg-white outline-none flex-shrink-0 max-w-[92px]">
+          <option value="">非帳號成員</option>
+          ${accountOptions.map(a => `<option value="${esc(a.email)}">同 ${esc(a.name)}</option>`).join('')}
+        </select>` : ''}
+      </div>`).join('');
     list.onchange = e => {
-      const t = e.target; if (!t || !t.dataset || !t.dataset.role) return;
-      if (t.dataset.role === 'payer') { payerInput.value = t.dataset.name; }
-      else {
+      const t = e.target; if (!t || !t.dataset) return;
+      if (t.dataset.role === 'part') {
         const checked = Array.from(list.querySelectorAll('[data-role="part"]')).filter(cb => cb.checked).map(cb => cb.dataset.name);
         partsInput.value = checked.join(', ');
+      } else if (t.dataset.legacyMap !== undefined) {
+        if (t.value && window.setMemberEmail) { window.setMemberEmail(t.dataset.legacyMap, t.value); renderMemberPicker(prefix); }
       }
     };
   }

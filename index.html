@@ -88,6 +88,11 @@
     </script>
 
     <style>
+        .nav-emoji-tile{
+            display:inline-flex; align-items:center; justify-content:center;
+            width:26px; height:26px; border-radius:9px; font-size:14px; line-height:1;
+            box-shadow:inset 0 -2px 0 rgba(0,0,0,.08), 0 1px 1px rgba(0,0,0,.05);
+        }
         body {
             font-family: 'Noto Sans TC', sans-serif;
             -webkit-tap-highlight-color: transparent;
@@ -606,26 +611,26 @@
     <!-- 底部固定導覽列（直接保留首頁、行程、花費、購物、我的＋中央「+」快速新增，找回花費欄位！） -->
     <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#FFFDF8] border-t-2 border-dashed border-[#EADBC0] px-1.5 pt-1.5 pb-2 flex items-center justify-around text-[#9E7B56] flex-shrink-0">
         <button onclick="goHomeLanding()" id="nav-btn-home" class="flex flex-col items-center gap-0.5 text-[10px] font-bold text-[#EA7D66] w-11">
-            <i class="fa-solid fa-house text-sm"></i> <span>首頁</span>
+            <span class="nav-emoji-tile" style="background:#FDE2A8">🏠</span> <span>首頁</span>
         </button>
         <button onclick="goToPage(2)" id="nav-btn-2" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
-            <i class="fa-solid fa-suitcase-rolling text-sm"></i> <span>行程</span>
+            <span class="nav-emoji-tile" style="background:#F6C6CE">📅</span> <span>行程</span>
         </button>
         <button onclick="goToPage(3)" id="nav-btn-3" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
-            <i class="fa-solid fa-receipt text-sm"></i> <span>花費</span>
+            <span class="nav-emoji-tile" style="background:#CDE6D0">🧾</span> <span>花費</span>
         </button>
         <!-- 中央大型圓形「+」按鈕 -->
         <button onclick="openQuickAddSheet()" class="relative -mt-6 w-13 h-13 w-[52px] h-[52px] rounded-full bg-[#F5B041] hover:bg-[#E89E2B] text-white border-4 border-[#FFFDF8] shadow-md flex items-center justify-center text-xl active:scale-95 transition flex-shrink-0" title="快速新增">
             <i class="fa-solid fa-plus"></i>
         </button>
         <button onclick="goToPage(5)" id="nav-btn-5" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
-            <i class="fa-solid fa-bag-shopping text-sm"></i> <span>購物</span>
+            <span class="nav-emoji-tile" style="background:#E2D8FA">🛍️</span> <span>購物</span>
         </button>
         <button onclick="goToPage(4)" id="nav-btn-4" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
-            <i class="fa-solid fa-clipboard-check text-sm"></i> <span>清單</span>
+            <span class="nav-emoji-tile" style="background:#CFE0F2">📋</span> <span>清單</span>
         </button>
         <button onclick="openFriendsModal()" id="nav-btn-friends" class="flex flex-col items-center gap-0.5 text-[10px] font-bold w-11">
-            <i class="fa-solid fa-user-group text-sm"></i> <span>好友</span>
+            <span class="nav-emoji-tile" style="background:#F3B6C9">🧑‍🤝‍🧑</span> <span>好友</span>
         </button>
     </nav>
 
@@ -638,19 +643,19 @@
             </div>
             <div class="grid grid-cols-2 gap-2.5">
                 <button onclick="closeModal('quick-add-modal'); openModal('new-project-modal')" class="bg-[#FBD9CA] p-3 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                    <span class="w-8 h-8 rounded-full bg-white text-[#EA7D66] flex items-center justify-center"><i class="fa-solid fa-book"></i></span>
+                    <span class="w-8 h-8 rounded-full bg-white flex items-center justify-center text-base">📖</span>
                     <span>建立新旅書</span>
                 </button>
                 <button onclick="closeModal('quick-add-modal'); goToPage(2); openAddEventModal()" class="bg-[#FDF6E2] border border-[#EADBC0] p-3 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                    <span class="w-8 h-8 rounded-full bg-white text-[#F3A333] flex items-center justify-center"><i class="fa-solid fa-map-pin"></i></span>
+                    <span class="w-8 h-8 rounded-full bg-white flex items-center justify-center text-base">📍</span>
                     <span>新增行程</span>
                 </button>
                 <button onclick="closeModal('quick-add-modal'); goToPage(3); openAddExpenseModal()" class="bg-[#C9F0DF] p-3 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                    <span class="w-8 h-8 rounded-full bg-white text-[#35B27E] flex items-center justify-center"><i class="fa-solid fa-coins"></i></span>
+                    <span class="w-8 h-8 rounded-full bg-white flex items-center justify-center text-base">💰</span>
                     <span>記一筆花費</span>
                 </button>
                 <button onclick="closeModal('quick-add-modal'); goToPage(5); openShopModal()" class="bg-[#E2D8FA] p-3 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                    <span class="w-8 h-8 rounded-full bg-white text-[#8B6CE8] flex items-center justify-center"><i class="fa-solid fa-bag-shopping"></i></span>
+                    <span class="w-8 h-8 rounded-full bg-white flex items-center justify-center text-base">🛍️</span>
                     <span>新增購物清單</span>
                 </button>
             </div>
@@ -658,19 +663,19 @@
                 <p class="text-[10px] text-[#8C6A4A] mb-1.5 font-bold">其他功能</p>
                 <div class="grid grid-cols-2 gap-2.5">
                     <button onclick="closeModal('quick-add-modal'); goToPage(1)" class="bg-[#FFFDF8] border border-[#EADBC0] p-2.5 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                        <span class="w-8 h-8 rounded-full bg-[#FDF6E2] text-[#F3A333] flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-book-open"></i></span>
+                        <span class="w-8 h-8 rounded-full bg-[#FDF6E2] flex items-center justify-center flex-shrink-0 text-base">🖼️</span>
                         <span>封面設定</span>
                     </button>
                     <button onclick="closeModal('quick-add-modal'); goToPage(6)" class="bg-[#FFFDF8] border border-[#EADBC0] p-2.5 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                        <span class="w-8 h-8 rounded-full bg-[#FBD9CA] text-[#EA7D66] flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-file-export"></i></span>
+                        <span class="w-8 h-8 rounded-full bg-[#FBD9CA] flex items-center justify-center flex-shrink-0 text-base">📤</span>
                         <span>匯出旅遊書</span>
                     </button>
                     <button onclick="closeModal('quick-add-modal'); openModal('project-modal')" class="bg-[#FFFDF8] border border-[#EADBC0] p-2.5 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                        <span class="w-8 h-8 rounded-full bg-[#FDF6E2] text-[#D9821E] flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-folder-open"></i></span>
+                        <span class="w-8 h-8 rounded-full bg-[#FDF6E2] flex items-center justify-center flex-shrink-0 text-base">🗂️</span>
                         <span>所有專案</span>
                     </button>
                     <button onclick="closeModal('quick-add-modal'); openModal('auth-modal')" class="bg-[#FFFDF8] border border-[#EADBC0] p-2.5 rounded-2xl text-left flex items-center gap-2.5 font-black text-[#4A2E14]">
-                        <span class="w-8 h-8 rounded-full bg-[#C9F0DF] text-[#35B27E] flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-id-card"></i></span>
+                        <span class="w-8 h-8 rounded-full bg-[#C9F0DF] flex items-center justify-center flex-shrink-0 text-base">🪪</span>
                         <span>帳號資訊</span>
                     </button>
                 </div>

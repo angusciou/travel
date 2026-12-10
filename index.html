@@ -2435,6 +2435,19 @@
     });
   }
   const emailOfName = name => { const m = tripMembers().find(x => x.name === name); return m ? m.email : normEmail((currentTripData.memberEmails || {})[name]); };
+  // 顯示用暱稱規則：
+  // 1. 如果「目前登入的帳號」自己把這個共編者加為好友並設定了專屬暱稱，優先顯示那個暱稱（只有自己看得到）。
+  // 2. 沒有的話，顯示這趟旅程本身設定的名稱（trip-level，大家看到的都一樣）。
+  // 3. 不同帳號各自的好友暱稱只存在自己的裝置/帳號命名空間裡（見 store.ns()），彼此不會看到對方設定的暱稱。
+  // 注意：這只影響「顯示」用的文字。花費的付款人/分帳人欄位、結算比對用的身分、emailOfName 反查等
+  // 資料與比對邏輯一律還是用 tripMembers() 本身算出來的 canonical 名稱，不會因為每個人看到的暱稱不同而跑掉。
+  const viewerNickFor = email => {
+    const e = normEmail(email); if (!e) return '';
+    const friends = (window.getFriendsList ? window.getFriendsList() : []);
+    const f = friends.find(x => normEmail(x.email) === e && String(x.nickname || '').trim());
+    return f ? String(f.nickname).trim() : '';
+  };
+  const dn = name => { const m = tripMembers().find(x => x.name === name); return m ? (viewerNickFor(m.email) || name) : name; };
   const confBroken = () => enforcePerm() && !!window.__confErr;
   const canConfirm = name => !enforcePerm() || (!confBroken() && !!myEmail() && emailOfName(name) === myEmail());
   // 注意：用 remainingCents（扣除已鎖定結清金額後的「尚待確認」差額）當作確認用的 key，
@@ -2491,7 +2504,7 @@
     const ds = (el && el.dataset) || {}; let d = ds.d, c = ds.c;
     if (d === undefined) { try { [d, c] = JSON.parse(key); } catch (e) { return; } }
     const name = role === 'paid' ? c : d, label = role === 'paid' ? '已付款' : '已收款';
-    if (!canConfirm(name)) { showToast(`「${label}」只能由${role === 'paid' ? '收款人' : '付款人'}「${name}」本人勾選`, 'error'); renderExpenses(); return; }
+    if (!canConfirm(name)) { showToast(`「${label}」只能由${role === 'paid' ? '收款人' : '付款人'}「${dn(name)}」本人勾選`, 'error'); renderExpenses(); return; }
     // 取出 key 裡的 remainingCents／幣別，用來判斷「這次確認完成時」要鎖定多少金額
     let remainingCents = 0, cur = '';
     try { const parsed = JSON.parse(key); remainingCents = Number(parsed[2]) || 0; cur = parsed[3] || ''; } catch (e) {}
@@ -2621,7 +2634,7 @@
     const byDebtor = {};
     list.forEach(t => (byDebtor[t.debtor] = byDebtor[t.debtor] || []).push(t));
     Object.keys(byDebtor).sort().forEach(d => {
-      html += `<div class="border border-[#EADBC0] rounded-xl overflow-hidden"><div class="bg-[#FDF6E2] px-2 py-1 font-bold text-[#4A2E14] flex justify-between"><span>${esc(d)} 應付</span><span>${F(sum[d].pay)}</span></div>`;
+      html += `<div class="border border-[#EADBC0] rounded-xl overflow-hidden"><div class="bg-[#FDF6E2] px-2 py-1 font-bold text-[#4A2E14] flex justify-between"><span>${esc(dn(d))} 應付</span><span>${F(sum[d].pay)}</span></div>`;
       byDebtor[d].sort((a, b) => a.creditor.localeCompare(b.creditor)).forEach(t => {
         const g = t.g;
         const line = (from, to) => g.items.filter(i => i.debtor === from && i.creditor === to)
@@ -2632,7 +2645,7 @@
         if (t.remainingCents <= 0) {
           // 這筆款項已經完全被鎖定紀錄覆蓋，沒有待確認的部分了：只顯示唯讀的已結清紀錄，不再提供可取消的勾選框
           html += `<div class="px-2 py-1.5 border-t border-[#EADBC0]/60 bg-[#C9F0DF]/40">
-            <div class="flex items-center justify-between"><span class="line-through text-[#8C6A4A]">${esc(t.debtor)} 需支付給 ${esc(t.creditor)}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.lockedCents)}</span></div>
+            <div class="flex items-center justify-between"><span class="line-through text-[#8C6A4A]">${esc(dn(t.debtor))} 需支付給 ${esc(dn(t.creditor))}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.lockedCents)}</span></div>
             <p class="text-[10px] mt-0.5"><span class="text-[#2B8A60] font-bold">✓ 雙方已互相確認，已結清並鎖定</span></p>
             <p class="text-[9px] text-[#8C6A4A] leading-relaxed">${detail}</p></div>`;
           return;
@@ -2642,13 +2655,13 @@
           const can = canConfirm(name), label = role === 'paid' ? '已付款' : '已收款';
           return `<label class="flex items-center gap-1 ${can ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}">
             <input type="checkbox" data-key="${esc(k)}" data-role="${role}" data-d="${esc(t.debtor)}" data-c="${esc(t.creditor)}" data-skey="${esc(skeyOf(t, cur))}" ${rec ? 'checked' : ''} ${can ? '' : 'disabled'} class="w-4 h-4 accent-amber-600">
-            <span class="font-bold">${label}</span><span class="text-[9px] text-[#8C6A4A]">（由${role === 'paid' ? '收款人' : '付款人'} ${esc(name)} 確認${rec && rec.at ? '・' + fmtTime(rec.at) : ''}）</span></label>`;
+            <span class="font-bold">${label}</span><span class="text-[9px] text-[#8C6A4A]">（由${role === 'paid' ? '收款人' : '付款人'} ${esc(dn(name))} 確認${rec && rec.at ? '・' + fmtTime(rec.at) : ''}）</span></label>`;
         };
         const status = both ? '<span class="text-[#2B8A60] font-bold">✓ 雙方已互相確認，已結清並鎖定</span>'
           : c.paid ? '<span class="text-[#D9821E]">收款人已確認對方付款，等待付款人確認已收款</span>'
           : c.received ? '<span class="text-[#D9821E]">付款人已確認對方收款，等待收款人確認已付款</span>' : '';
         html += `<div class="px-2 py-1.5 border-t border-[#EADBC0]/60 ${both ? 'bg-[#C9F0DF]/40' : ''}">
-          <div class="flex items-center justify-between"><span class="${both ? 'line-through text-[#8C6A4A]' : 'font-bold text-[#4A2E14]'}">${esc(t.debtor)} 需支付給 ${esc(t.creditor)}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.remainingCents)}</span></div>
+          <div class="flex items-center justify-between"><span class="${both ? 'line-through text-[#8C6A4A]' : 'font-bold text-[#4A2E14]'}">${esc(dn(t.debtor))} 需支付給 ${esc(dn(t.creditor))}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.remainingCents)}</span></div>
           <div class="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-[11px] text-[#4A2E14]">${cb('paid', t.creditor, c.paid)}${cb('received', t.debtor, c.received)}</div>
           <p class="text-[10px] mt-0.5">${status}</p>
           ${lockedNote}
@@ -2660,7 +2673,7 @@
     html += '<div class="border border-[#EADBC0] rounded-xl overflow-hidden"><div class="bg-[#FDF6E2] px-2 py-1 font-bold text-[#4A2E14]">每人收支總表</div>';
     Object.keys(sum).sort().forEach(n => {
       const v = sum[n], net = v.recv - v.pay;
-      html += `<div class="px-2 py-1 border-t border-[#EADBC0]/60 flex justify-between"><span class="font-bold">${esc(n)}</span><span class="text-[10px] text-[#8C6A4A]">應付 ${F(v.pay)}｜應收 ${F(v.recv)}</span><span class="font-bold ${net > 0 ? 'text-[#2B8A60]' : net < 0 ? 'text-red-500' : 'text-[#8C6A4A]'}">${net > 0 ? '+' : ''}${F(net)}</span></div>`;
+      html += `<div class="px-2 py-1 border-t border-[#EADBC0]/60 flex justify-between"><span class="font-bold">${esc(dn(n))}</span><span class="text-[10px] text-[#8C6A4A]">應付 ${F(v.pay)}｜應收 ${F(v.recv)}</span><span class="font-bold ${net > 0 ? 'text-[#2B8A60]' : net < 0 ? 'text-red-500' : 'text-[#8C6A4A]'}">${net > 0 ? '+' : ''}${F(net)}</span></div>`;
     });
     html += `<div class="px-2 py-1 border-t border-[#EADBC0] text-[10px] ${netSum === 0 ? 'text-[#2B8A60]' : 'text-red-500'}">全體淨額加總：${F(netSum)} ${netSum === 0 ? '✓ 收支平衡' : '✗ 不平衡'}</div></div>`;
     return html;
@@ -2814,7 +2827,7 @@
     const itin = t.itinerary || [];
     const dayNums = itin.map(e => Number(e.day) || 1);
     const days = Math.max(1, dayNums.length ? Math.max(...dayNums) : 1);
-    const memberNames = tripMembers().map(m => m.name).join('、') || (t.members ? `${t.members} 位探險家` : '');
+    const memberNames = tripMembers().map(m => dn(m.name)).join('、') || (t.members ? `${t.members} 位探險家` : '');
     const startDateObj = new Date(t.startDate);
     const dateForDay = d => {
       if (isNaN(startDateObj)) return '';
@@ -3104,7 +3117,7 @@
     const names = new Set(members.map(m => m.name));
     const legacy = [...new Set((expenses || []).flatMap(e => [e.payer, ...(e.participants || [])]).map(x => String(x || '').trim()).filter(Boolean))].filter(n => !names.has(n)).sort();
     const myNick = String((currentUser.user_metadata && currentUser.user_metadata.nickname) || '').trim();
-    const who = mine ? `<p class="text-[10px] text-[#2B8A60]">你目前的身分：${esc(mine.name)}</p>`
+    const who = mine ? `<p class="text-[10px] text-[#2B8A60]">你目前的身分：${esc(dn(mine.name))}</p>`
       : `<p class="text-[10px] text-red-600">你的帳號不在這個專案的成員名單內。</p>`;
     const nickWarn = !myNick ? '<p class="text-[10px] text-red-600">你還沒有設定暱稱：請點右上角帳號圖示設定「暱稱／姓名」。</p>' : '';
     const err = window.__confErr ? `<p class="text-[10px] text-red-600">無法讀取付款確認紀錄：${esc(window.__confErr)}</p>` : '';
@@ -3112,8 +3125,8 @@
       <summary class="px-2 py-1.5 font-bold text-[#4A2E14] cursor-pointer">共編成員與付款確認權限</summary>
       <div class="p-2 space-y-1.5">
         ${who}${nickWarn}${err}
-        <div class="flex flex-wrap gap-1.5">${members.map(m => `<span class="px-2 py-0.5 rounded-full border ${m.email === me ? 'bg-[#FDF6E2] border-[#F3A333] text-[#8C5828]' : 'bg-white border-[#EADBC0] text-[#4A2E14]'}">${esc(m.name)}${m.email === normEmail(currentTripData.ownerEmail) ? '（擁有者）' : ''}</span>`).join('')}</div>
-        ${legacy.length ? `<p class="text-[10px] text-[#D9821E] pt-1">舊帳目尚未對應到成員的名稱：</p>` + legacy.map(n => `<div class="flex items-center gap-1.5"><span class="w-20 truncate font-bold text-[#4A2E14]">${esc(n)}</span><select data-legacy="${esc(n)}" ${canEdit ? '' : 'disabled'} class="min-w-0 flex-1 border border-[#EADBC0] rounded p-1 bg-white outline-none"><option value="">未對應</option>${members.map(m => `<option value="${esc(m.email)}" ${mappedLegacy(n) === m.email ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>`).join('') : ''}
+        <div class="flex flex-wrap gap-1.5">${members.map(m => `<span class="px-2 py-0.5 rounded-full border ${m.email === me ? 'bg-[#FDF6E2] border-[#F3A333] text-[#8C5828]' : 'bg-white border-[#EADBC0] text-[#4A2E14]'}">${esc(dn(m.name))}${m.email === normEmail(currentTripData.ownerEmail) ? '（擁有者）' : ''}</span>`).join('')}</div>
+        ${legacy.length ? `<p class="text-[10px] text-[#D9821E] pt-1">舊帳目尚未對應到成員的名稱：</p>` + legacy.map(n => `<div class="flex items-center gap-1.5"><span class="w-20 truncate font-bold text-[#4A2E14]">${esc(n)}</span><select data-legacy="${esc(n)}" ${canEdit ? '' : 'disabled'} class="min-w-0 flex-1 border border-[#EADBC0] rounded p-1 bg-white outline-none"><option value="">未對應</option>${members.map(m => `<option value="${esc(m.email)}" ${mappedLegacy(n) === m.email ? 'selected' : ''}>${esc(dn(m.name))}</option>`).join('')}</select></div>`).join('') : ''}
       </div></details>`;
   }
   const mappedLegacy = n => normEmail((currentTripData.memberEmails || {})[n]);
@@ -3436,7 +3449,7 @@
     // 夥伴名單（來自共編成員或支出名單）
     const namesSet = new Set(tripMembers().map(m => m.name));
     (t.expenses || []).forEach(e => { if (e.payer) namesSet.add(String(e.payer).trim()); (e.participants || []).forEach(p => p && namesSet.add(String(p).trim())); });
-    const partners = [...namesSet].filter(Boolean);
+    const partners = [...namesSet].filter(Boolean).map(dn);
     const displayPartners = partners.length ? partners : ['阿凱', '小美', '豆豆'];
     const palette = [
       { border: '#F3A333', text: '#D9821E' },
@@ -3591,7 +3604,7 @@
         }
         return `
         <div data-id="${esc(it.id)}" class="bg-[#FDF6E2]/60 p-2 rounded-xl border border-[#EADBC0] flex items-center justify-between text-[11px] cursor-pointer">
-          <div class="min-w-0 flex items-center gap-2">${thumbHtml}<div class="min-w-0"><span class="font-bold text-[#4A2E14]">${esc(it.title)}</span><p class="text-[9px] text-[#8C6A4A]">${esc(it.date)} | 付款: ${esc(it.payer)} | 模式: ${modeLabel(it.splitMode)}</p></div></div>
+          <div class="min-w-0 flex items-center gap-2">${thumbHtml}<div class="min-w-0"><span class="font-bold text-[#4A2E14]">${esc(it.title)}</span><p class="text-[9px] text-[#8C6A4A]">${esc(it.date)} | 付款: ${esc(dn(it.payer))} | 模式: ${modeLabel(it.splitMode)}</p></div></div>
           <div class="flex items-center gap-1.5"><span class="font-bold text-[#2B8A60]">${fmtMoney(Number(it.amount), ec)}${approx}</span>
           <button data-act="del" class="text-slate-300 hover:text-red-500 p-1"><i class="fa-solid fa-xmark"></i></button></div></div>`; }).join('')
         : '<p class="text-[11px] text-[#8C6A4A] text-center py-3">無記帳紀錄</p>';
@@ -4363,7 +4376,7 @@
     if (payerSelect) {
       const curPayerVal = payerHidden.value.trim();
       const inList = members.some(m => m.name === curPayerVal);
-      payerSelect.innerHTML = members.map(m => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('') + `<option value="__custom__">✏️ 自行輸入...</option>`;
+      payerSelect.innerHTML = members.map(m => `<option value="${esc(m.name)}">${esc(dn(m.name))}</option>`).join('') + `<option value="__custom__">✏️ 自行輸入...</option>`;
       if (curPayerVal && inList) {
         payerSelect.value = curPayerVal;
         if (payerCustom) { payerCustom.classList.add('hidden'); payerCustom.value = ''; }
@@ -4384,12 +4397,12 @@
       <div class="flex items-center gap-1.5">
         <label class="flex items-center gap-1.5 cursor-pointer flex-1 min-w-0">
           <input type="checkbox" data-role="part" data-name="${esc(m.name)}" ${curParts.has(m.name) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0">
-          <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(m.name)}</span>
+          <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(dn(m.name))}</span>
           ${m.email ? `<span class="text-[9px] text-slate-400 truncate max-w-[90px]">${esc(m.email)}</span>` : ''}
         </label>
         ${(!m.email && canMap) ? `<select data-legacy-map="${esc(m.name)}" title="若這個舊名字其實跟某個帳號是同一個人，選起來就會合併顯示" class="text-[9px] border border-[#EADBC0] rounded p-0.5 bg-white outline-none flex-shrink-0 max-w-[92px]">
           <option value="">非帳號成員</option>
-          ${accountOptions.map(a => `<option value="${esc(a.email)}">同 ${esc(a.name)}</option>`).join('')}
+          ${accountOptions.map(a => `<option value="${esc(a.email)}">同 ${esc(dn(a.name))}</option>`).join('')}
         </select>` : ''}
       </div>`).join('');
     list.onchange = e => {

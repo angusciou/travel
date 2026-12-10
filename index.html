@@ -1066,6 +1066,8 @@
                 return out;
             },
             purgeSynced(uid) {
+                // 只清掉「雲端行程快取」(local_trip_*)，避免下次登入看到舊資料；
+                // 好友清單／封面設定／上次開啟行程等其他個人設定不應被這裡清掉。
                 const p = 'u_' + uid + ':', del = [], keep = new Set();
                 for (let i = 0; i < localStorage.length; i++) {
                     const k = localStorage.key(i);
@@ -1074,7 +1076,7 @@
                 }
                 for (let i = 0; i < localStorage.length; i++) {
                     const k = localStorage.key(i);
-                    if (k && k.startsWith(p) && !keep.has(k) && !k.startsWith(p + 'unsynced_')) del.push(k);
+                    if (k && k.startsWith(p + 'local_trip_') && !keep.has(k)) del.push(k);
                 }
                 del.forEach(k => localStorage.removeItem(k));
             }

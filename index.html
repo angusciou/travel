@@ -3464,11 +3464,10 @@
     setElText('home-featured-title', t.title || '旅書・探險手帳');
     setElText('home-featured-sub', mDate);
 
-    // 夥伴名單（來自共編成員或支出名單）
-    const namesSet = new Set(tripMembers().map(m => m.name));
-    (t.expenses || []).forEach(e => { if (e.payer) namesSet.add(String(e.payer).trim()); (e.participants || []).forEach(p => p && namesSet.add(String(p).trim())); });
-    const partners = [...namesSet].filter(Boolean).map(dn);
-    const displayPartners = partners.length ? partners : ['阿凱', '小美', '豆豆'];
+    // 夥伴名單：只顯示這個旅遊專案目前「真正的共編帳號」，不再把單純手打、沒有連結帳號的付款人／分帳人姓名也列進來
+    // （那類名稱在這裡只能看、不能刪，容易讓人誤會成「怎麼有這個人卻找不到地方可以移除」）
+    const partners = [...new Set(tripMembers().map(m => m.name))].filter(Boolean).map(dn);
+    const displayPartners = partners;
     const palette = [
       { border: '#F3A333', text: '#D9821E' },
       { border: '#35B27E', text: '#2B8A60' },
@@ -3699,15 +3698,45 @@
     r.readAsArrayBuffer(file);
   };
 
-  const geo = (() => { try { return JSON.parse(localStorage.getItem('geo_cache') || '{}'); } catch (e) { return {}; } })();
+  // v2：換一個新的快取鍵名，讓所有地址重新查一次——舊版查不到就直接放棄記成「查無結果」且永久不重查，
+  // 這次改良了查詢方式（偏遠地址常見的門牌號碼會讓整串地址查不到），需要讓曾經失敗過的地址也有機會重新查到。
+  const geo = (() => { try { return JSON.parse(localStorage.getItem('geo_cache_v2') || '{}'); } catch (e) { return {}; } })();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let mapRun = 0;
+  async function fetchGeo(q) {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW&q=' + encodeURIComponent(q));
+    const j = await r.json();
+    return j[0] ? [+j[0].lat, +j[0].lon] : null;
+  }
+  // 完整地址查不到時，由細到粗依序簡化地址再試：先去掉門牌號碼，再依序退回到村/里、鄉/鎮/區、市/縣這幾個常見的地址層級
+  // （偏遠地址常常查得到到「村」或「鄉」這一級，但查不到精確門牌號碼），最後再試著用逗號/空白切掉最後一段（適用非中文地址，如日文地址）。
+  // 最多嘗試幾個候選字串，避免一個查不到的地址無限期地一直重試。
+  function addressFallbackCandidates(q) {
+    const seen = new Set([q]);
+    const out = [];
+    const add = s => { s = (s || '').trim(); if (s && !seen.has(s)) { out.push(s); seen.add(s); } };
+    let cur = q.replace(/\d+(?:-\d+)?\s*號.*$/, '').trim();
+    add(cur);
+    ['村', '里', '鄉', '鎮', '區', '市', '縣'].forEach(mark => {
+      const idx = cur.lastIndexOf(mark);
+      if (idx > 0) { cur = cur.slice(0, idx + 1); add(cur); }
+    });
+    const lastSepIdx = Math.max(q.lastIndexOf('，'), q.lastIndexOf(','), q.lastIndexOf(' '));
+    if (lastSepIdx > 0) add(q.slice(0, lastSepIdx).replace(/[,，\s]+$/, ''));
+    return out.slice(0, 4);
+  }
   async function geocode(q) {
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
-      const j = await r.json();
-      geo[q] = j[0] ? [+j[0].lat, +j[0].lon] : null;
-      localStorage.setItem('geo_cache', JSON.stringify(geo));
+      let c = await fetchGeo(q);
+      if (!c) {
+        for (const cand of addressFallbackCandidates(q)) {
+          await sleep(1100);
+          c = await fetchGeo(cand);
+          if (c) break;
+        }
+      }
+      geo[q] = c;
+      localStorage.setItem('geo_cache_v2', JSON.stringify(geo));
     } catch (e) { return undefined; }
     return geo[q];
   }
@@ -4524,24 +4553,13 @@
   window.renderTripData = function () { _rtdFinal(); renderShopping(); renderHomeJournalDecor(); };
 
   /* ============ 專案成員快選（花費／行程連動花費共用）：直接勾選共編帳號暱稱、或這個專案裡已經出現過的成員姓名，代入付款人／分帳成員 ============ */
-  // 「專案成員」＝共編帳號（有email、來自 tripMembers，顯示名稱優先用該帳號在此專案的設定名稱，沒設定過才退回帳號擁有者自己輸入的暱稱——這正是 tripMembers() 本身的運算順序）
-  // ＋ 這個旅遊專案裡所有花費／行程連動花費曾經用過的付款人、分帳人姓名（即使沒有共編帳號，純粹手打的名字也算）。
-  // 若某個舊名字已經在「共編成員與付款確認權限」裡被對應到某個共編帳號（mappedLegacy），代表那其實是同一個人、同一個帳號，
-  // 就不再把這個舊名字當成另一個獨立成員重複列出，而是直接合併顯示成該帳號目前的名稱。
+  // 「專案成員」＝這個旅遊專案目前「真正的共編帳號」（tripMembers，顯示名稱優先用該帳號在此專案的設定名稱，
+  // 沒設定過才退回帳號擁有者自己輸入的暱稱——這正是 tripMembers() 本身的運算順序）。
+  // 刻意不再把單純手打、沒有連結帳號的付款人／分帳人姓名（例如打錯字留下的舊名稱）一起列進來——
+  // 這類名稱在清單裡只能看、不能刪，容易讓人誤會成「怎麼有這個人卻找不到地方可以移除」。
+  // 若真的需要把舊帳目裡的手打姓名對應回某個共編帳號，仍可以在「共編成員與付款確認權限」面板裡設定。
   function allMemberCandidates() {
-    const byName = {};
-    const mappedEmails = new Set();
-    tripMembers().forEach(m => { byName[m.name] = { name: m.name, email: m.email }; mappedEmails.add(m.email); });
-    const addName = n => {
-      n = String(n || '').trim();
-      if (!n || byName[n]) return;
-      const mapped = mappedLegacy(n);
-      if (mapped && mappedEmails.has(mapped)) return; // 已對應到某個共編帳號，視為同一人，不重複列出
-      byName[n] = { name: n, email: '' };
-    };
-    (currentTripData.expenses || []).forEach(e => { addName(e.payer); (e.participants || []).forEach(addName); });
-    (currentTripData.itinerary || []).forEach(i => { addName(i.expensePayer); (i.expenseParticipants || []).forEach(addName); });
-    return Object.values(byName);
+    return tripMembers();
   }
   // 「實際付款人」改回上面的輸入欄位，但做成下拉選單：選單選項＝目前的專案成員，選「✏️ 自行輸入...」才會出現文字框。
   // 實際儲存的值仍然寫回原本的 #prefix-payer（這次改成隱藏欄位），handleAddExpense/handleAddEvent 等既有程式完全不需要再改。
@@ -4590,28 +4608,19 @@
     if (!members.length) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     const curParts = new Set((partsInput.value || '').split(',').map(s => s.trim()).filter(Boolean));
-    // 還沒對應到共編帳號的「舊名字」，可以直接在這裡選「這其實是同一個人」，馬上合併顯示（寫進 memberEmails，只有專案擁有者能設定）
-    const accountOptions = members.filter(m => m.email);
-    const canMap = isTripOwner() && accountOptions.length > 0;
     list.innerHTML = members.map(m => `
       <div class="flex items-center gap-1.5">
         <label class="flex items-center gap-1.5 cursor-pointer flex-1 min-w-0">
           <input type="checkbox" data-role="part" data-name="${esc(m.name)}" ${curParts.has(m.name) ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0">
           <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(dn(m.name))}</span>
-          ${m.email ? `<span class="text-[9px] text-slate-400 truncate max-w-[90px]">${esc(m.email)}</span>` : ''}
+          <span class="text-[9px] text-slate-400 truncate max-w-[90px]">${esc(m.email)}</span>
         </label>
-        ${(!m.email && canMap) ? `<select data-legacy-map="${esc(m.name)}" title="若這個舊名字其實跟某個帳號是同一個人，選起來就會合併顯示" class="text-[9px] border border-[#EADBC0] rounded p-0.5 bg-white outline-none flex-shrink-0 max-w-[92px]">
-          <option value="">非帳號成員</option>
-          ${accountOptions.map(a => `<option value="${esc(a.email)}">同 ${esc(dn(a.name))}</option>`).join('')}
-        </select>` : ''}
       </div>`).join('');
     list.onchange = e => {
       const t = e.target; if (!t || !t.dataset) return;
       if (t.dataset.role === 'part') {
         const checked = Array.from(list.querySelectorAll('[data-role="part"]')).filter(cb => cb.checked).map(cb => cb.dataset.name);
         partsInput.value = checked.join(', ');
-      } else if (t.dataset.legacyMap !== undefined) {
-        if (t.value && window.setMemberEmail) { window.setMemberEmail(t.dataset.legacyMap, t.value); renderMemberPicker(prefix); }
       }
     };
   }

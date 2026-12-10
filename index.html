@@ -99,12 +99,19 @@
     </script>
 
     <style>
-        /* 手繪插畫底部導覽圖示：圖案完整保留、不裁切；文字標籤由程式另外加在下方 */
+        /* 手繪插畫底部導覽圖示：圖案完整保留、不裁切；文字標籤由程式另外加在下方
+           圖示與文字尺寸用 clamp() 隨螢幕寬度自動縮放，在各種手機寬度下都盡量放到最大，
+           同時留有安全間距避免在最窄的手機（約360px寬）上彼此重疊。 */
         .nav-illust-whole{
-            width:52px; height:52px; display:flex; align-items:center; justify-content:center;
+            width:clamp(46px, 13.5vw, 62px); height:clamp(46px, 13.5vw, 62px);
+            display:flex; align-items:center; justify-content:center;
         }
         .nav-illust-whole img{ width:100%; height:100%; object-fit:contain; display:block; }
-        .nav-illust-label{ font-size:13px; font-weight:700; line-height:1.2; margin-top:1px; }
+        .nav-illust-label{
+            font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;
+            font-size:clamp(12px, 3.3vw, 15.5px); font-weight:900; color:#4A2E14;
+            line-height:1.15; margin-top:1px; white-space:nowrap;
+        }
         body {
             font-family: 'Noto Sans TC', sans-serif;
             -webkit-tap-highlight-color: transparent;
@@ -622,15 +629,15 @@
 
     <!-- 底部固定導覽列（直接保留首頁、行程、花費、購物、我的＋中央「+」快速新增，找回花費欄位！） -->
     <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#FFFDF8] border-t-2 border-dashed border-[#EADBC0] px-1 pt-1 pb-1.5 flex items-center justify-around text-[#9E7B56] flex-shrink-0">
-        <button onclick="goHomeLanding()" id="nav-btn-home" class="flex flex-col items-center justify-center w-14">
+        <button onclick="goHomeLanding()" id="nav-btn-home" class="flex flex-col items-center justify-center">
             <span class="nav-illust-whole"><img src="icons/nav-home.png" alt="首頁"></span>
             <span class="nav-illust-label">首頁</span>
         </button>
-        <button onclick="goToPage(2)" id="nav-btn-2" class="flex flex-col items-center justify-center w-14">
+        <button onclick="goToPage(2)" id="nav-btn-2" class="flex flex-col items-center justify-center">
             <span class="nav-illust-whole"><img src="icons/nav-itinerary.png" alt="行程"></span>
             <span class="nav-illust-label">行程</span>
         </button>
-        <button onclick="goToPage(3)" id="nav-btn-3" class="flex flex-col items-center justify-center w-14">
+        <button onclick="goToPage(3)" id="nav-btn-3" class="flex flex-col items-center justify-center">
             <span class="nav-illust-whole"><img src="icons/nav-expense.png" alt="花費"></span>
             <span class="nav-illust-label">花費</span>
         </button>
@@ -638,15 +645,15 @@
         <button onclick="openQuickAddSheet()" class="relative -mt-6 w-13 h-13 w-[52px] h-[52px] rounded-full bg-[#F5B041] hover:bg-[#E89E2B] text-white border-4 border-[#FFFDF8] shadow-md flex items-center justify-center text-xl active:scale-95 transition flex-shrink-0" title="快速新增">
             <i class="fa-solid fa-plus"></i>
         </button>
-        <button onclick="goToPage(5)" id="nav-btn-5" class="flex flex-col items-center justify-center w-14">
+        <button onclick="goToPage(5)" id="nav-btn-5" class="flex flex-col items-center justify-center">
             <span class="nav-illust-whole"><img src="icons/nav-shopping.png" alt="購物"></span>
             <span class="nav-illust-label">購物</span>
         </button>
-        <button onclick="goToPage(4)" id="nav-btn-4" class="flex flex-col items-center justify-center w-14">
+        <button onclick="goToPage(4)" id="nav-btn-4" class="flex flex-col items-center justify-center">
             <span class="nav-illust-whole"><img src="icons/nav-checklist.png" alt="清單"></span>
             <span class="nav-illust-label">行李</span>
         </button>
-        <button onclick="openFriendsModal()" id="nav-btn-friends" class="flex flex-col items-center justify-center w-14">
+        <button onclick="openFriendsModal()" id="nav-btn-friends" class="flex flex-col items-center justify-center">
             <span class="nav-illust-whole"><img src="icons/nav-friends.png" alt="好友"></span>
             <span class="nav-illust-label">好友</span>
         </button>

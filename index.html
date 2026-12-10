@@ -2500,6 +2500,18 @@
     currentTripData.settlementsLocked[pairKey] = { debtor: d, creditor: c, cents: priorCents + amountCents, lockedAt: Date.now() };
   }
 
+  // 解除鎖定：只有帳本（專案）擁有者能用，處理雙方不小心誤勾、把不該結清的款項鎖住的狀況。
+  // 直接把這組 pairKey 的鎖定紀錄整筆刪除，這筆款項會還原成「尚未雙方確認」，下次重新整理時會要求重新勾選確認。
+  window.unlockSettlement = function (pairKey) {
+    if (!isTripOwner()) { showToast('只有帳本擁有者可以解除鎖定', 'error'); renderExpenses(); return; }
+    if (!currentTripData.settlementsLocked || !currentTripData.settlementsLocked[pairKey]) { renderExpenses(); return; }
+    if (!confirm('確定要解除這筆款項的鎖定嗎？解除後會還原成「尚未雙方確認」，需要重新勾選確認。')) return;
+    delete currentTripData.settlementsLocked[pairKey];
+    saveTripToCloud();
+    showToast('已解除鎖定，這筆款項還原成尚未確認', 'success');
+    renderExpenses();
+  };
+
   window.toggleSettlementConfirm = async function (key, role, checked, el) {
     const ds = (el && el.dataset) || {}; let d = ds.d, c = ds.c;
     if (d === undefined) { try { [d, c] = JSON.parse(key); } catch (e) { return; } }
@@ -2643,11 +2655,14 @@
         const detail = [fwd, back].filter(Boolean).join('<br>') + (back ? '<br>→ 抵銷後如上' : '');
         const lockedNote = t.lockedCents > 0 ? `<p class="text-[9px] text-[#2B8A60] mt-0.5">✓ 其中 ${F(t.lockedCents)} 已於${t.lockedAt ? fmtTime(t.lockedAt) : ''}雙方確認鎖定結清，不會再被取消</p>` : '';
         if (t.remainingCents <= 0) {
-          // 這筆款項已經完全被鎖定紀錄覆蓋，沒有待確認的部分了：只顯示唯讀的已結清紀錄，不再提供可取消的勾選框
+          // 這筆款項已經完全被鎖定紀錄覆蓋，沒有待確認的部分了：只顯示唯讀的已結清紀錄，一般情況下不提供可取消的勾選框。
+          // 例外：只有帳本（專案）擁有者看得到一個「解除鎖定」按鈕，用來處理雙方不小心誤勾的狀況，可以把這筆還原成未確認。
+          const unlockBtn = isTripOwner() ? `<button type="button" onclick="window.unlockSettlement('${esc(t.pairKey)}')" class="text-[9px] text-[#B5541F] underline decoration-dotted mt-0.5">萬一是誤勾，點此解除鎖定</button>` : '';
           html += `<div class="px-2 py-1.5 border-t border-[#EADBC0]/60 bg-[#C9F0DF]/40">
             <div class="flex items-center justify-between"><span class="line-through text-[#8C6A4A]">${esc(dn(t.debtor))} 需支付給 ${esc(dn(t.creditor))}</span><span class="font-bold text-[#2B8A60] whitespace-nowrap">${F(t.lockedCents)}</span></div>
             <p class="text-[10px] mt-0.5"><span class="text-[#2B8A60] font-bold">✓ 雙方已互相確認，已結清並鎖定</span></p>
-            <p class="text-[9px] text-[#8C6A4A] leading-relaxed">${detail}</p></div>`;
+            <p class="text-[9px] text-[#8C6A4A] leading-relaxed">${detail}</p>
+            ${unlockBtn}</div>`;
           return;
         }
         const k = keyOf(t), c = confState(t, cur, k), both = !!(c.paid && c.received);

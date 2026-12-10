@@ -1463,23 +1463,6 @@
             if (ok) goToPage(1); else await goHomeLanding();
         };
 
-        window.deleteTripProject = async function(event, id) {
-            event.stopPropagation();
-            if (!confirm('確定要刪除這個旅遊專案嗎？刪除後無法復原。')) return;
-
-            store.remove('local_trip_' + id);
-            
-            try {
-                if (supabaseClient && currentUser) {
-                    await supabaseClient.from('trips').delete().eq('id', id);
-                }
-            } catch(e) {}
-
-            showToast('專案已刪除', 'info');
-            const activeCat = document.getElementById('category-title-display').innerText.includes('進行') ? 'active' : 'past';
-            openLandingCategory(activeCat);
-        };
-
         window.goToPage = function(page) {
             if (page < 1 || page > totalPages) return;
             currentPage = page;
@@ -2471,8 +2454,6 @@
     const c = confOf((currentTripData.settlementsPaid || {})[k]);
     return { paid: c.paid || null, received: c.received || null };
   }
-  const settledNow = (t, cur, k) => { const c = confState(t, cur, k); return !!(c.paid && c.received); };
-
   let lastConfFetch = 0;
   async function fetchConfirmations(force) {
     if (!enforcePerm() || !supabaseClient) return;

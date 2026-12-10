@@ -1143,6 +1143,8 @@
             currentUser = newUser || null;
             resetStateForAccount();
             updateSyncIndicator();
+            // 登入後把這個帳號的好友名單從雲端拉回來，讓好友名單跨裝置同步（不只存在這一台裝置的 localStorage）
+            if (currentUser && window.syncFriendsFromCloud) window.syncFriendsFromCloud();
             return true;
         }
         let currentTripId = store.get('last_trip_id') || 'default_trip';
@@ -4423,16 +4425,46 @@
   const _eiiMember = window.editItineraryItem;
   window.editItineraryItem = function (id) { _eiiMember(id); renderMemberPicker('event-expense'); };
 
-  /* ============ 好友名單：預先加入常用共編夥伴，建立新旅書時可直接勾選 ============ */
+  /* ============ 好友名單：雲端同步（登入帳號跨裝置共用），本機 localStorage 僅作離線快取 ============ */
   function getFriendsList() {
     try { return JSON.parse(store.get('friends') || '[]'); } catch (e) { return []; }
   }
-  function saveFriendsList(list) { store.set('friends', JSON.stringify(list)); }
+  function saveFriendsListLocal(list) { store.set('friends', JSON.stringify(list)); }
   window.getFriendsList = getFriendsList;
 
-  window.openFriendsModal = function () { openModal('friends-modal'); };
+  async function pushFriendsToCloud(list) {
+    if (!supabaseClient || !currentUser) return;
+    try {
+      await supabaseClient.from('user_friends').upsert({ user_id: currentUser.id, data: list, updated_at: new Date() });
+    } catch (e) {}
+  }
+  async function saveFriendsList(list) {
+    saveFriendsListLocal(list);
+    await pushFriendsToCloud(list);
+  }
 
-  window.addFriend = function () {
+  // 登入時（或帳號切換後）從雲端把這個帳號的好友名單拉回來，讓不同裝置登入同一帳號能看到同一份好友名單。
+  // 若雲端這個帳號還沒有任何資料（例如舊版只存在本機時加過的好友），就把本機現有的這份補上雲端，不讓它憑空消失。
+  window.syncFriendsFromCloud = async function () {
+    if (!supabaseClient || !currentUser) return;
+    try {
+      const { data, error } = await supabaseClient.from('user_friends').select('data').eq('user_id', currentUser.id).maybeSingle();
+      if (error) throw error;
+      if (data && Array.isArray(data.data)) {
+        saveFriendsListLocal(data.data);
+      } else {
+        const local = getFriendsList();
+        if (local.length) await pushFriendsToCloud(local);
+      }
+    } catch (e) {}
+    const modal = $('friends-modal');
+    if (modal && !modal.classList.contains('hidden')) renderFriendsList();
+    renderNewProjectFriendPicker();
+  };
+
+  window.openFriendsModal = function () { openModal('friends-modal'); if (window.syncFriendsFromCloud) window.syncFriendsFromCloud(); };
+
+  window.addFriend = async function () {
     const emailEl = $('friend-add-email'), nickEl = $('friend-add-nickname');
     const email = normEmail(emailEl.value);
     const nickname = nickEl.value.trim();
@@ -4440,14 +4472,14 @@
     const list = getFriendsList();
     if (list.some(f => f.email === email)) { showToast('此帳號已在好友名單中', 'error'); return; }
     list.push({ email, nickname });
-    saveFriendsList(list);
+    await saveFriendsList(list);
     emailEl.value = ''; nickEl.value = '';
     renderFriendsList();
     showToast('已加入好友', 'success');
   };
 
-  window.deleteFriend = function (email) {
-    saveFriendsList(getFriendsList().filter(f => f.email !== email));
+  window.deleteFriend = async function (email) {
+    await saveFriendsList(getFriendsList().filter(f => f.email !== email));
     renderFriendsList();
   };
 

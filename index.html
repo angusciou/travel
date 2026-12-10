@@ -792,7 +792,11 @@
                 
                 <div class="bg-[#E2D8FA]/40 p-2.5 rounded-xl border border-[#C6B6F0] space-y-1">
                     <label class="block font-bold text-[#4A2E14]"><i class="fa-solid fa-user-gear mr-1 text-[#8B6CE8]"></i> 共編授權帳號 (Email)</label>
-                    <p class="text-[10px] text-[#6B4EC7]">輸入其他已註冊使用者的 Email（多個帳號請用逗號隔開），賦予其同步編輯此專案的權限。</p>
+                    <div id="edit-trip-friend-picker-wrap" class="hidden space-y-1 bg-white/60 border border-[#C6B6F0] rounded-lg p-2 mb-1">
+                        <p class="text-[10px] font-bold text-[#6B4EC7]"><i class="fa-solid fa-user-group mr-1"></i> 勾選好友即加入共編</p>
+                        <div id="edit-trip-friend-picker" class="space-y-1 max-h-28 overflow-y-auto"></div>
+                    </div>
+                    <p class="text-[10px] text-[#6B4EC7]">其他已註冊使用者的 Email（多個帳號請用逗號隔開），賦予其同步編輯此專案的權限。</p>
                     <input type="text" id="input-trip-collaborators" placeholder="user1@example.com, user2@example.com" class="w-full border border-[#C6B6F0] rounded-lg p-1.5 bg-white outline-none">
                 </div>
 
@@ -1925,8 +1929,16 @@
             currentTripData.budget = currentTripData.noBudget ? 0 : Number(document.getElementById('input-trip-budget').value);
             currentTripData.members = Number(document.getElementById('input-trip-members').value);
             
+            const friendsAllForSave = (window.getFriendsList ? window.getFriendsList() : []);
+            const pickedFriendEmailsForSave = Array.from(document.querySelectorAll('#edit-trip-friend-picker [data-friend-email]')).filter(cb => cb.checked).map(cb => cb.dataset.friendEmail);
             const collabInput = document.getElementById('input-trip-collaborators').value;
-            currentTripData.collaborators = collabInput ? collabInput.split(',').map(s => s.trim()).filter(Boolean) : [];
+            const manualEmailsForSave = collabInput ? collabInput.split(',').map(s => s.trim().toLowerCase()).filter(Boolean) : [];
+            currentTripData.collaborators = Array.from(new Set([...pickedFriendEmailsForSave, ...manualEmailsForSave]));
+            currentTripData.memberNames = currentTripData.memberNames || {};
+            pickedFriendEmailsForSave.forEach(em => {
+                const f = friendsAllForSave.find(x => x.email === em);
+                if (f && f.nickname && !currentTripData.memberNames[em]) currentTripData.memberNames[em] = f.nickname;
+            });
 
             let cp = document.getElementById('input-trip-cover-base64').value;
             if (!cp) cp = document.getElementById('input-trip-cover').value || currentTripData.coverPhoto;
@@ -2281,6 +2293,7 @@
                 document.getElementById('input-trip-cover').value = currentTripData.coverPhoto;
                 document.getElementById('input-trip-notes').value = currentTripData.notes;
                 switchEditCoverMode('url');
+                if (window.renderEditTripFriendPicker) window.renderEditTripFriendPicker();
             }
             if (id === 'new-project-modal') {
                 const _d = new Date(), today = `${_d.getFullYear()}-${String(_d.getMonth()+1).padStart(2,'0')}-${String(_d.getDate()).padStart(2,'0')}`;
@@ -4302,6 +4315,24 @@
       </label>`).join('');
   }
   window.renderNewProjectFriendPicker = renderNewProjectFriendPicker;
+
+  // 編輯「既有」行程時也能直接勾選好友加入共編（修正：原本只有新建行程時才有好友勾選，
+  // 編輯既有行程只能手動輸入 Email，容易漏加或打錯，導致新加入的好友看不到共編行程）
+  function renderEditTripFriendPicker() {
+    const wrap = $('edit-trip-friend-picker-wrap'), box = $('edit-trip-friend-picker');
+    if (!wrap || !box) return;
+    const list = getFriendsList();
+    if (!list.length) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    const current = (currentTripData.collaborators || []).map(normEmail);
+    box.innerHTML = list.map(f => `
+      <label class="flex items-center gap-1.5 text-[11px] cursor-pointer">
+        <input type="checkbox" class="w-3.5 h-3.5 accent-emerald-600 flex-shrink-0" data-friend-email="${esc(f.email)}" ${current.includes(normEmail(f.email)) ? 'checked' : ''}>
+        <span class="flex-1 truncate font-bold text-[#4A2E14]">${esc(f.nickname || f.email)}</span>
+        <span class="text-[9px] text-slate-400 truncate max-w-[110px]">${esc(f.email)}</span>
+      </label>`).join('');
+  }
+  window.renderEditTripFriendPicker = renderEditTripFriendPicker;
 
   renderTripData();
 })();

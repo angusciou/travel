@@ -479,6 +479,7 @@
                         <i class="fa-solid fa-map-location-dot text-[#E29A3B]"></i> 行程明細
                     </h2>
                     <div class="flex gap-1.5">
+                        <button onclick="openRouteOptimizeModal()" class="bg-[#8B6CE8] text-white text-[10px] px-2.5 py-1 rounded-full font-bold"><i class="fa-solid fa-route"></i> 路線建議</button>
                         <button onclick="downloadExcelTemplate()" class="bg-[#FDF6E2] hover:bg-[#F7E9C6] text-[#8C5828] border border-[#EADBC0] text-[10px] px-2.5 py-1 rounded-full font-bold">範本</button>
                         <button onclick="openModal('excel-modal')" class="bg-[#35B27E] text-white text-[10px] px-2.5 py-1 rounded-full font-bold">匯入</button>
                         <button onclick="openAddEventModal()" class="bg-[#F3A333] text-white text-[10px] px-2.5 py-1 rounded-full font-bold"><i class="fa-solid fa-plus"></i> 新增</button>
@@ -1074,6 +1075,19 @@
                 <button onclick="addFriend()" class="w-full bg-[#8B6CE8] hover:bg-[#7A5BD6] text-white font-bold py-1.5 rounded-xl">＋ 加入好友</button>
             </div>
             <div id="friends-list-container" class="space-y-1.5"></div>
+        </div>
+    </div>
+
+    <!-- 行程路線建議 -->
+    <div id="route-optimize-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-[#FFFDF8] border border-[#EADBC0] rounded-2xl max-w-sm w-full p-4 shadow-xl relative text-xs max-h-[85vh] overflow-y-auto">
+            <button onclick="closeModal('route-optimize-modal')" class="absolute top-3 right-3 text-slate-400 text-base"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="font-bold text-[#4A2E14] mb-1 text-sm"><i class="fa-solid fa-route text-[#8B6CE8] mr-1"></i> 行程路線建議</h3>
+            <p class="text-[10px] text-[#8C6A4A] mb-2">依景點地址分析各天行程，建議較順路的走訪順序。勾選想優化的天數（可任選、不限連續或全部），產生建議後再自行決定是否套用；套用後若不滿意，隨時可以一鍵還原成原本的安排。</p>
+            <div id="route-opt-day-picker" class="grid grid-cols-3 gap-1.5 mb-2"></div>
+            <button onclick="generateRouteSuggestions()" class="w-full bg-[#8B6CE8] hover:bg-[#7A5BD6] text-white font-bold py-1.5 rounded-xl mb-2">產生建議路線</button>
+            <div id="route-opt-progress" class="text-center text-[10px] text-[#8C6A4A] py-1 hidden"></div>
+            <div id="route-opt-results" class="space-y-2"></div>
         </div>
     </div>
 
@@ -3714,6 +3728,191 @@
         pts.push(c); leafletMap.fitBounds(pts, { maxZoom: 15, padding: [20, 20] });
       }
     }
+  };
+
+  /* ============ 行程路線建議：依地址分析每天的走訪順序，給出較順路的建議（可任選天數套用／還原） ============ */
+  function haversineKm(a, b) {
+    if (!a || !b) return 0;
+    const R = 6371, toRad = d => d * Math.PI / 180;
+    const dLat = toRad(b[0] - a[0]), dLng = toRad(b[1] - a[1]);
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+  function pathDistanceKm(order, coords) {
+    let d = 0;
+    for (let i = 0; i < order.length - 1; i++) d += haversineKm(coords[order[i]], coords[order[i + 1]]);
+    return d;
+  }
+  function nearestNeighborOrder(start, coords) {
+    const n = coords.length, visited = new Array(n).fill(false);
+    visited[start] = true;
+    const order = [start];
+    while (order.length < n) {
+      const last = order[order.length - 1];
+      let best = -1, bestD = Infinity;
+      for (let j = 0; j < n; j++) {
+        if (visited[j]) continue;
+        const d = haversineKm(coords[last], coords[j]);
+        if (d < bestD) { bestD = d; best = j; }
+      }
+      visited[best] = true; order.push(best);
+    }
+    return order;
+  }
+  function twoOptImprove(order, coords) {
+    let best = order.slice(), bestD = pathDistanceKm(best, coords), improved = true;
+    while (improved) {
+      improved = false;
+      for (let i = 1; i < best.length - 1; i++) {
+        for (let k = i + 1; k < best.length; k++) {
+          const cand = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
+          const d = pathDistanceKm(cand, coords);
+          if (d < bestD - 1e-9) { best = cand; bestD = d; improved = true; }
+        }
+      }
+    }
+    return { order: best, dist: bestD };
+  }
+  function bestRouteOrder(coords) {
+    // 多起點做最近鄰啟發式＋2-opt微調，天數行程通常少於15站，這個規模在瀏覽器裡跑起來很快
+    if (coords.length <= 2) return { order: coords.map((_, i) => i), dist: coords.length === 2 ? haversineKm(coords[0], coords[1]) : 0 };
+    let best = null;
+    for (let s = 0; s < coords.length; s++) {
+      const r = twoOptImprove(nearestNeighborOrder(s, coords), coords);
+      if (!best || r.dist < best.dist) best = r;
+    }
+    return best;
+  }
+
+  async function analyzeDayRoute(day, onProgress) {
+    const evs = (currentTripData.itinerary || [])
+      .filter(e => Number(e.day) === day && e.address && e.time)
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    if (evs.length < 2) return { day, applicable: false, reason: evs.length === 0 ? '此天沒有附地址與時間的行程，無法分析' : '此天只有 1 個可定位的行程點，無需排序' };
+    const coords = [];
+    for (let i = 0; i < evs.length; i++) {
+      const addr = evs[i].address;
+      let c = geo[addr];
+      if (c === undefined) { if (onProgress) onProgress(i, evs.length); await sleep(1100); c = await geocode(addr); }
+      coords.push(c || null);
+    }
+    const idxMap = [], validCoords = [];
+    coords.forEach((c, i) => { if (c) { idxMap.push(i); validCoords.push(c); } });
+    if (validCoords.length < 2) return { day, applicable: false, reason: '可成功定位的地址不足 2 個，無法比較路線' };
+    const originalOrderIdx = validCoords.map((_, i) => i);
+    const originalDist = pathDistanceKm(originalOrderIdx, validCoords);
+    const best = bestRouteOrder(validCoords);
+    const originalEvsOrder = idxMap.map(evIdx => evs[evIdx]);
+    const suggestedEvsOrder = best.order.map(i => evs[idxMap[i]]);
+    const unresolvedEvs = evs.filter((_, i) => !coords[i]);
+    return { day, applicable: true, originalDist, suggestedDist: best.dist, originalEvsOrder, suggestedEvsOrder, unresolvedEvs };
+  }
+
+  function tripDayCount() {
+    const start = new Date(currentTripData.startDate), end = new Date(currentTripData.endDate);
+    if (isNaN(start) || isNaN(end) || end < start) return 1;
+    return Math.max(1, Math.round((end - start) / 86400000) + 1);
+  }
+  function renderRouteOptDayPicker() {
+    const box = $('route-opt-day-picker'); if (!box) return;
+    const n = tripDayCount();
+    box.innerHTML = Array.from({ length: n }, (_, i) => i + 1).map(d => `
+      <label class="flex items-center gap-1 text-[11px] bg-[#FDF6E2]/60 border border-[#EADBC0] rounded-lg px-1.5 py-1 cursor-pointer">
+        <input type="checkbox" class="w-3.5 h-3.5 accent-[#8B6CE8] flex-shrink-0" data-route-day="${d}" ${d === activeDayTab ? 'checked' : ''}>
+        <span class="font-bold text-[#4A2E14]">第${d}天</span>
+      </label>`).join('');
+  }
+  window.openRouteOptimizeModal = function () {
+    openModal('route-optimize-modal');
+    renderRouteOptDayPicker();
+    if ($('route-opt-results')) $('route-opt-results').innerHTML = '';
+    if ($('route-opt-progress')) $('route-opt-progress').classList.add('hidden');
+  };
+
+  function renderRouteOptResults(days) {
+    const box = $('route-opt-results'); if (!box) return;
+    window.__routeAnalysis = window.__routeAnalysis || {};
+    box.innerHTML = days.map(day => {
+      const res = window.__routeAnalysis[day];
+      if (!res) return '';
+      const hasBackup = !!(currentTripData.routeOptBackup && currentTripData.routeOptBackup[day]);
+      if (!res.applicable) {
+        return `<div class="bg-[#FDF6E2]/60 border border-[#EADBC0] rounded-xl p-2">
+          <p class="font-bold text-[#4A2E14] mb-0.5">第 ${day} 天</p>
+          <p class="text-[10px] text-[#8C6A4A]">${esc(res.reason || '無法分析')}</p>
+          ${hasBackup ? `<button onclick="revertRouteSuggestion(${day})" class="mt-1 text-[10px] text-[#B5541F] underline decoration-dotted">還原成原本的行程順序</button>` : ''}
+        </div>`;
+      }
+      const improved = res.suggestedDist < res.originalDist - 0.05;
+      const pct = res.originalDist > 0 ? Math.round((1 - res.suggestedDist / res.originalDist) * 100) : 0;
+      const listHtml = arr => arr.map((e, i) => `<li class="truncate">${i + 1}. ${esc(e.title)}</li>`).join('');
+      return `<div class="bg-[#FDF6E2]/60 border border-[#EADBC0] rounded-xl p-2 space-y-1">
+        <div class="flex items-center justify-between gap-1">
+          <p class="font-bold text-[#4A2E14] flex-shrink-0">第 ${day} 天</p>
+          <p class="text-[10px] text-right ${improved ? 'text-[#2B8A60] font-bold' : 'text-[#8C6A4A]'}">${res.originalDist.toFixed(1)} km → ${res.suggestedDist.toFixed(1)} km${improved ? `（省 ${pct}%）` : '（已接近最佳）'}</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-[10px]">
+          <div><p class="text-[#8C6A4A] mb-0.5">原本順序</p><ol class="space-y-0.5 list-none">${listHtml(res.originalEvsOrder)}</ol></div>
+          <div><p class="text-[#8C6A4A] mb-0.5">建議順序</p><ol class="space-y-0.5 list-none">${listHtml(res.suggestedEvsOrder)}</ol></div>
+        </div>
+        ${res.unresolvedEvs.length ? `<p class="text-[9px] text-[#8C6A4A]">※ ${res.unresolvedEvs.length} 個地點無法定位，維持原位置不變</p>` : ''}
+        <div class="flex gap-1.5 pt-0.5">
+          <button onclick="applyRouteSuggestion(${day})" class="flex-1 bg-[#35B27E] text-white font-bold py-1 rounded-lg">套用建議</button>
+          ${hasBackup ? `<button onclick="revertRouteSuggestion(${day})" class="flex-1 bg-[#FDF6E2] border border-[#EADBC0] text-[#4A2E14] font-bold py-1 rounded-lg">還原原本</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  window.generateRouteSuggestions = async function () {
+    const dayBox = $('route-opt-day-picker');
+    const days = dayBox ? Array.from(dayBox.querySelectorAll('input[data-route-day]:checked')).map(el => Number(el.dataset.routeDay)) : [];
+    if (!days.length) { showToast('請至少勾選一天', 'error'); return; }
+    window.__routeOptDays = days;
+    window.__routeAnalysis = window.__routeAnalysis || {};
+    const progress = $('route-opt-progress'), results = $('route-opt-results');
+    if (progress) progress.classList.remove('hidden');
+    if (results) results.innerHTML = '';
+    for (const day of days) {
+      if (progress) progress.innerText = `正在分析第 ${day} 天的行程地址...`;
+      try {
+        window.__routeAnalysis[day] = await analyzeDayRoute(day, (i, total) => { if (progress) progress.innerText = `正在分析第 ${day} 天的行程地址 (${i + 1}/${total})...`; });
+      } catch (e) {
+        window.__routeAnalysis[day] = { day, applicable: false, reason: '分析時發生錯誤，請稍後再試' };
+      }
+      renderRouteOptResults(days);
+    }
+    if (progress) progress.classList.add('hidden');
+  };
+
+  window.applyRouteSuggestion = function (day) {
+    const res = window.__routeAnalysis && window.__routeAnalysis[day];
+    if (!res || !res.applicable) return;
+    const times = res.originalEvsOrder.map(e => e.time);
+    if (!currentTripData.routeOptBackup) currentTripData.routeOptBackup = {};
+    currentTripData.routeOptBackup[day] = res.originalEvsOrder.map(e => ({ id: e.id, time: e.time }));
+    res.suggestedEvsOrder.forEach((ev, i) => {
+      const real = (currentTripData.itinerary || []).find(x => x.id === ev.id);
+      if (real) real.time = times[i];
+    });
+    saveTripToCloud();
+    showToast(`第 ${day} 天已套用建議路線`, 'success');
+    renderRouteOptResults(window.__routeOptDays || [day]);
+    if (activeDayTab === day) { renderItineraryTimeline(); updateLeafletMapMarkers(); }
+  };
+
+  window.revertRouteSuggestion = function (day) {
+    const backup = currentTripData.routeOptBackup && currentTripData.routeOptBackup[day];
+    if (!backup) return;
+    backup.forEach(b => {
+      const real = (currentTripData.itinerary || []).find(x => x.id === b.id);
+      if (real) real.time = b.time;
+    });
+    delete currentTripData.routeOptBackup[day];
+    saveTripToCloud();
+    showToast(`第 ${day} 天已還原成原本的行程順序`, 'success');
+    renderRouteOptResults(window.__routeOptDays || [day]);
+    if (activeDayTab === day) { renderItineraryTimeline(); updateLeafletMapMarkers(); }
   };
 
   function markNav(active) {

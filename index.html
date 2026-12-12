@@ -844,7 +844,9 @@
                     <div><label class="block font-bold text-[#4A2E14] mb-1">時間</label><input type="time" id="event-time" required class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div>
                 </div>
                 <div><label class="block font-bold text-[#4A2E14] mb-1">景點名稱</label><input type="text" id="event-title" required placeholder="例: 清水寺門票" class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div>
-                <div><label class="block font-bold text-[#4A2E14] mb-1">地點 / 地址</label><input type="text" id="event-address" placeholder="例: 京都市東山區清水1丁目" class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div>
+                <div><label class="block font-bold text-[#4A2E14] mb-1">地點 / 地址</label><input type="text" id="event-address" placeholder="輸入景點名稱後會自動帶入，找不到或想自己填可直接修改" class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none">
+                    <p id="event-address-hint" class="text-[10px] mt-0.5 hidden"></p>
+                </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block font-bold text-[#4A2E14] mb-1">類型</label>
@@ -3802,6 +3804,102 @@
     }
     if (run === mapRun) setMapLoading(false);
   };
+
+  /* ============ 新增行程：輸入景點名稱後自動搜尋地址，不用再手動打 ============ */
+  (function () {
+    const titleEl = () => $('event-title');
+    const addrEl = () => $('event-address');
+    const hintEl = () => $('event-address-hint');
+    let searchTimer = null;
+    let searchSeq = 0;
+    let lastSearchedName = null;
+    // 地址欄位目前的值如果等於這個字串，代表還是我們自動帶入、使用者尚未自己改過；
+    // 等於 '__manual__' 代表使用者自己打過字或編輯既有項目本來就有地址，之後景點名稱再變動也不會覆蓋掉
+    let lastAutoFilledAddress = null;
+
+    function resetAddressSearchState() {
+      lastAutoFilledAddress = null;
+      lastSearchedName = null;
+      searchSeq++;
+      setAddrHint('', null);
+    }
+
+    function setAddrHint(text, kind, onClick) {
+      const el = hintEl();
+      if (!el) return;
+      el.onclick = null;
+      if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+      el.textContent = text;
+      el.className = 'text-[10px] mt-0.5 ' + (kind === 'error' ? 'text-amber-600' : kind === 'suggest' ? 'text-[#8B6CE8] cursor-pointer underline' : 'text-emerald-600');
+      if (onClick) el.onclick = onClick;
+    }
+
+    async function searchPlaceAddress(q) {
+      try {
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW&q=' + encodeURIComponent(q));
+        const j = await r.json();
+        if (j[0]) return { address: j[0].display_name, coord: [+j[0].lat, +j[0].lon] };
+      } catch (e) { /* 視同查無結果，讓使用者自行輸入 */ }
+      return null;
+    }
+
+    async function runTitleSearch() {
+      const t = titleEl(), a = addrEl();
+      if (!t || !a) return;
+      const name = t.value.trim();
+      if (name.length < 2) { setAddrHint('', null); return; }
+      if (name === lastSearchedName) return; // 景點名稱沒變，不用重複查
+      lastSearchedName = name;
+      const cur = a.value.trim();
+      const canOverwrite = (cur === '' || cur === lastAutoFilledAddress);
+      const seq = ++searchSeq;
+      setAddrHint('🔍 搜尋地址中...', null);
+      const dest = (typeof currentTripData !== 'undefined' && currentTripData && currentTripData.destination) ? currentTripData.destination : '';
+      let res = dest ? await searchPlaceAddress(name + ' ' + dest) : null;
+      if (!res) res = await searchPlaceAddress(name); // 加上旅遊目的地查不到的話，退回單純用景點名稱再試一次
+      if (seq !== searchSeq) return; // 查詢途中景點名稱又變了，這次結果已經過期，不處理
+      if (!res) { setAddrHint('⚠️ 找不到這個地點，請自行輸入地址', 'error'); return; }
+      // 順便存進地圖／路線建議共用的定位快取，之後不用再重查一次
+      try { geo[res.address] = res.coord; localStorage.setItem('geo_cache_v2', JSON.stringify(geo)); } catch (e) {}
+      if (canOverwrite) {
+        a.value = res.address;
+        lastAutoFilledAddress = res.address;
+        setAddrHint('✅ 已自動帶入地址，找不到或想自己輸入可直接修改', null);
+      } else {
+        setAddrHint('💡 找到建議地址：' + res.address + '（點此套用）', 'suggest', () => {
+          a.value = res.address;
+          lastAutoFilledAddress = res.address;
+          setAddrHint('✅ 已套用建議地址', null);
+        });
+      }
+    }
+
+    document.addEventListener('input', (e) => {
+      if (!e.target) return;
+      if (e.target.id === 'event-title') {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(runTitleSearch, 700);
+      } else if (e.target.id === 'event-address') {
+        // 使用者自己直接編輯地址欄位：視為手動輸入，之後景點名稱再變動也不會覆蓋掉這裡
+        if (e.target.value.trim() !== lastAutoFilledAddress) lastAutoFilledAddress = '__manual__';
+      }
+    });
+    document.addEventListener('focusout', (e) => {
+      if (e.target && e.target.id === 'event-title') { clearTimeout(searchTimer); runTitleSearch(); }
+    });
+
+    // 每次打開「新增/編輯行程」都要重置狀態，避免沿用上一次殘留的提示或自動帶入紀錄
+    const _openForSearch = window.openAddEventModal;
+    window.openAddEventModal = function () { _openForSearch(); resetAddressSearchState(); };
+    const _editForSearch = window.editItineraryItem;
+    window.editItineraryItem = function (id) {
+      _editForSearch(id);
+      resetAddressSearchState();
+      const a = addrEl();
+      // 編輯既有項目時，若本來就有地址，視為已手動設定，之後改景點名稱不會自動覆蓋掉
+      if (a && a.value.trim()) lastAutoFilledAddress = '__manual__';
+    };
+  })();
 
   /* ============ 行程路線建議：依地址分析每天的走訪順序，給出較順路的建議（可任選天數套用／還原） ============ */
   function haversineKm(a, b) {

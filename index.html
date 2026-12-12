@@ -267,13 +267,23 @@
 
     <!-- 字體大小縮放：用 transform scale 而非 CSS zoom，避免手機瀏覽器把放大誤判成分頁縮放、
          導致滑動/拖曳頁面跑版後無法復原。body 的實際排版尺寸先除以縮放比例，再整體放大，
-         這樣瀏覽器自己認知的頁面大小完全沒變，不會觸發原生的橡皮筋捲動或縮放手勢。 -->
+         這樣瀏覽器自己認知的頁面大小完全沒變，不會觸發原生的橡皮筋捲動或縮放手勢。
+         高度故意先用 100vh 當保底，再用 100dvh 蓋過去：手機瀏覽器（尤其 iOS Safari）的網址列／
+         工具列會動態出現或收起，100vh 算的是「工具列全部收起」時的最大高度，跟畫面實際可見
+         的高度常常對不上，就會變成下面被裁掉一截空白；100dvh 會即時跟著目前真正看得到的高度
+         走，才能讓放大後剛好貼齊畫面底部，不會有下方跑掉的空白。 -->
     <style>
         body {
             transform: scale(var(--app-scale, 1)) !important;
             transform-origin: top left !important;
             width: calc(100vw / var(--app-scale, 1)) !important;
             height: calc(100vh / var(--app-scale, 1)) !important;
+        }
+        @supports (height: 100dvh) {
+            body {
+                width: calc(100dvw / var(--app-scale, 1)) !important;
+                height: calc(100dvh / var(--app-scale, 1)) !important;
+            }
         }
     </style>
 </head>

@@ -1435,11 +1435,10 @@
             renderTripData();
         }
 
-        window.goHomeLanding = async function() {
-            if (supabaseClient && currentUser) {
-                await fetchAllCloudTrips();
-                await loadTripFromCloud(currentTripId);
-            }
+        window.goHomeLanding = async function(preFetchedTrips) {
+            // 注意：雲端同步（抓全部專案清單、載入目前這趟的最新資料）已經由外層的
+            // window.goHomeLanding wrapper 在呼叫這個函式之前做過一次了，這裡不再重複
+            // 呼叫，避免每次點「首頁」都要多跑 1~2 次網路來回、讓點擊感覺變慢。
             const home = document.getElementById('page-home');
             const catList = document.getElementById('page-category-list');
             if (home) {
@@ -1451,7 +1450,7 @@
                 const p = document.getElementById(`page-${i}`);
                 if (p) p.classList.add('hidden');
             }
-            await updateLandingCounts();
+            await updateLandingCounts(preFetchedTrips);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 
@@ -1518,8 +1517,10 @@
             return Object.values(mapTrips);
         }
 
-        async function updateLandingCounts() {
-            const trips = await getAllLocalAndCloudTrips();
+        async function updateLandingCounts(preFetchedTrips) {
+            // 若呼叫端（例如 goHomeLanding wrapper）已經抓過一次最新的 trips 清單，
+            // 直接傳進來重複使用即可，不需要再多打一次 Supabase 網路請求。
+            const trips = preFetchedTrips || await getAllLocalAndCloudTrips();
             const today = new Date().toISOString().split('T')[0];
             let activeCount = 0;
             let pastCount = 0;
@@ -3642,9 +3643,11 @@
     if (!Object.keys(m).length && !currentUser && !store.get('trips_ever_saved')) m[currentTripId] = currentTripData;
     return Object.values(m);
   };
-  window.updateLandingCounts = async function () {
+  window.updateLandingCounts = async function (preFetchedTrips) {
+    // 若呼叫端（例如 goHomeLanding wrapper）已經抓過一次最新的 trips 清單，直接
+    // 傳進來重複使用即可，不用再對 Supabase 多打一次一樣的查詢，點「首頁」才不會變慢。
     const today = localToday(); let a = 0, p = 0;
-    (await getAllLocalAndCloudTrips()).forEach(t => ((t.endDate || today) >= today ? a++ : p++));
+    (preFetchedTrips || await getAllLocalAndCloudTrips()).forEach(t => ((t.endDate || today) >= today ? a++ : p++));
     setElText('count-active', a); setElText('count-past', p);
     renderHomeJournalDecor();
   };
@@ -4264,12 +4267,15 @@
   const _goHome = window.goHomeLanding;
   window.goHomeLanding = async function () {
     markNav('home');
+    let trips = null;
     try {
-      const trips = await getAllLocalAndCloudTrips();
+      trips = await getAllLocalAndCloudTrips();
       const bestId = pickFeaturedTripId(trips);
       if (bestId && bestId !== currentTripId) await loadTripFromCloud(bestId);
     } catch (e) {}
-    const r = await _goHome();
+    // 把這裡剛抓好的 trips 清單直接傳給 base 版本，讓它算首頁的「進行中/已結束」
+    // 數字時可以直接重複使用，不用再對 Supabase 多打一次一樣的查詢。
+    const r = await _goHome(trips || undefined);
     setElText('header-trip-title', '旅書');
     setElText('header-trip-dates', '點擊返回手帳首頁');
     renderHomeJournalDecor();

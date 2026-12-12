@@ -3836,9 +3836,22 @@
 
     async function searchPlaceAddress(q) {
       try {
-        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW&q=' + encodeURIComponent(q));
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh-TW&q=' + encodeURIComponent(q));
         const j = await r.json();
-        if (j[0]) return { address: j[0].display_name, coord: [+j[0].lat, +j[0].lon] };
+        if (!j.length) return null;
+        const candidates = j.map(x => ({ address: x.display_name, coord: [+x.lat, +x.lon] }));
+        // 地名搜尋常常同名多處（例如同名的店家、同名景點分散在不同國家），單靠Nominatim自己的排序偶爾會選到很遠、完全不相關的那一筆。
+        // 這裡改用「這趟旅程裡已經定位過的其他地點」當參考座標，優先挑離這些地點最近的候選結果，查出來才不容易跑到國外去。
+        const refs = (typeof currentTripData !== 'undefined' ? (currentTripData.itinerary || []) : [])
+          .map(it => it.address && geo[it.address]).filter(Boolean);
+        if (!refs.length) return candidates[0];
+        const refLat = refs.reduce((s, c) => s + c[0], 0) / refs.length;
+        const refLng = refs.reduce((s, c) => s + c[1], 0) / refs.length;
+        const ref = [refLat, refLng];
+        candidates.sort((x, y) => haversineKm(ref, x.coord) - haversineKm(ref, y.coord));
+        const best = candidates[0];
+        best.farFromTrip = haversineKm(ref, best.coord) > 500; // 超過500公里，大概已經跨國/跨地區了，先別自動帶入，請使用者自己確認
+        return best;
       } catch (e) { /* 視同查無結果，讓使用者自行輸入 */ }
       return null;
     }
@@ -3861,12 +3874,13 @@
       if (!res) { setAddrHint('⚠️ 找不到這個地點，請自行輸入地址', 'error'); return; }
       // 順便存進地圖／路線建議共用的定位快取，之後不用再重查一次
       try { geo[res.address] = res.coord; localStorage.setItem('geo_cache_v2', JSON.stringify(geo)); } catch (e) {}
-      if (canOverwrite) {
+      if (canOverwrite && !res.farFromTrip) {
         a.value = res.address;
         lastAutoFilledAddress = res.address;
         setAddrHint('✅ 已自動帶入地址，找不到或想自己輸入可直接修改', null);
       } else {
-        setAddrHint('💡 找到建議地址：' + res.address + '（點此套用）', 'suggest', () => {
+        const prefix = res.farFromTrip ? '⚠️ 找到的地點距離這趟行程其他地點很遠，請確認是否正確：' : '💡 找到建議地址：';
+        setAddrHint(prefix + res.address + '（點此套用）', 'suggest', () => {
           a.value = res.address;
           lastAutoFilledAddress = res.address;
           setAddrHint('✅ 已套用建議地址', null);

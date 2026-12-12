@@ -492,7 +492,15 @@
                     <div class="flex items-center justify-between px-1">
                         <span class="text-[11px] font-black text-[#4A2E14]"><i class="fa-solid fa-map text-[#E29A3B] mr-1"></i> 景點地圖檢視 (Esri)</span>
                     </div>
-                    <div id="leaflet-map-container" class="w-full h-48 rounded-xl overflow-hidden border border-[#EADBC0] bg-[#FDF6E2]"></div>
+                    <div class="relative">
+                        <div id="leaflet-map-container" class="w-full h-48 rounded-xl overflow-hidden border border-[#EADBC0] bg-[#FDF6E2]"></div>
+                        <div id="leaflet-map-loading" class="hidden absolute inset-0 flex items-center justify-center bg-[#FDF6E2]/85 rounded-xl pointer-events-none">
+                            <span class="text-[11px] font-bold text-[#8C5828]"><i class="fa-solid fa-spinner fa-spin mr-1"></i>📍 景點定位中...</span>
+                        </div>
+                        <div id="leaflet-map-empty-hint" class="hidden absolute inset-0 flex items-center justify-center bg-[#FDF6E2]/90 rounded-xl pointer-events-none px-5 text-center">
+                            <span class="text-[11px] font-bold text-[#8C5828]"></span>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="itinerary-timeline" class="space-y-2"></div>
@@ -3740,6 +3748,24 @@
     } catch (e) { return undefined; }
     return geo[q];
   }
+  // 地圖上方的「定位中／查無座標」提示小浮層：切換天數時先維持顯示上一天的圖釘，
+  // 等新一天真的查到第一個座標才清空換上，避免因為地址還在排隊查詢（Nominatim每秒限1次、偏遠地址還要逐層重試）
+  // 造成畫面瞬間整個變空白，讓使用者誤以為「地圖不見了／壞掉了」。
+  function setMapLoading(on) {
+    const el = $('leaflet-map-loading');
+    if (el) el.classList.toggle('hidden', !on);
+  }
+  function setMapEmptyHint(msg) {
+    const el = $('leaflet-map-empty-hint');
+    if (!el) return;
+    if (msg) {
+      const span = el.querySelector('span');
+      if (span) span.textContent = msg;
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  }
   window.updateLeafletMapMarkers = async function () {
     if (!leafletMap) initLeafletMap();
     if (!leafletMap || !mapMarkersLayer) return;
@@ -3747,18 +3773,34 @@
     if (pg && pg.classList.contains('hidden')) return;
     const run = ++mapRun;
     setTimeout(() => leafletMap.invalidateSize(), 100);
-    mapMarkersLayer.clearLayers();
     const evs = (currentTripData.itinerary || []).filter(e => Number(e.day) === activeDayTab && e.address).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+    if (!evs.length) {
+      mapMarkersLayer.clearLayers();
+      setMapLoading(false);
+      setMapEmptyHint('這天還沒有填寫地址的景點，先去「行程」新增地址吧');
+      return;
+    }
+    setMapEmptyHint(false);
+    setMapLoading(evs.some(it => geo[it.address] === undefined));
+
     const pts = [];
+    let cleared = false; // 等真的查到這一天第一個地點的座標，才清掉上一天殘留的圖釘
     for (const it of evs) {
       let c = geo[it.address];
       if (c === undefined) { await sleep(1100); if (run !== mapRun) return; c = await geocode(it.address); }
       if (run !== mapRun) return;
       if (c) {
+        if (!cleared) { mapMarkersLayer.clearLayers(); cleared = true; }
         L.marker(c).bindPopup(`<b>${esc(it.title)}</b><br>${esc(it.address)}`).addTo(mapMarkersLayer);
         pts.push(c); leafletMap.fitBounds(pts, { maxZoom: 15, padding: [20, 20] });
       }
     }
+    if (!cleared) {
+      mapMarkersLayer.clearLayers();
+      setMapEmptyHint('這幾個地點目前查不到座標，暫時無法顯示在地圖上');
+    }
+    if (run === mapRun) setMapLoading(false);
   };
 
   /* ============ 行程路線建議：依地址分析每天的走訪順序，給出較順路的建議（可任選天數套用／還原） ============ */

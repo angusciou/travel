@@ -1388,52 +1388,11 @@
             };
         }
 
-        async function saveTripToCloud() {
-            try {
-                store.set('local_trip_' + currentTripId, JSON.stringify(currentTripData));
-                if (supabaseClient && currentUser) {
-                    await supabaseClient.from('trips').upsert({
-                        id: currentTripId,
-                        user_id: currentUser.id,
-                        title: currentTripData.title,
-                        data: currentTripData,
-                        updated_at: new Date()
-                    });
-                    showToast('已同步至 Supabase 雲端共編', 'success');
-                }
-            } catch (e) {
-                showToast('已儲存至本機', 'info');
-            }
-            renderTripData();
-        }
-
-        async function loadTripFromCloud(tId) {
-            currentTripId = tId;
-            store.set('last_trip_id', currentTripId);
-            try {
-                if (supabaseClient && currentUser) {
-                    const { data } = await supabaseClient.from('trips').select('data').eq('id', tId).single();
-                    if (data && data.data) {
-                        currentTripData = data.data;
-                        store.set('local_trip_' + tId, JSON.stringify(currentTripData));
-                        renderTripData();
-                        return;
-                    }
-                }
-            } catch(e) {}
-
-            const local = store.get('local_trip_' + currentTripId);
-            if (local) {
-                try {
-                    currentTripData = JSON.parse(local);
-                } catch(err) {
-                    currentTripData = getInitialTripData();
-                }
-            } else {
-                currentTripData = getInitialTripData();
-            }
-            renderTripData();
-        }
+        // 注意：saveTripToCloud／loadTripFromCloud 這兩個名字下面有各自更完整的
+        // window.saveTripToCloud／window.loadTripFromCloud 版本（處理共編推送、
+        // 離線暫存旗標等），所有程式碼呼叫這兩個名字時，實際執行的永遠是那兩個
+        // 更完整的版本，所以這裡不需要也不應該再放一份舊的、會被完全蓋掉、永遠
+        // 不會真正執行到的基礎版本（之前版本在這裡各放了一份，純屬冗餘程式碼）。
 
         window.goHomeLanding = async function(preFetchedTrips) {
             // 注意：雲端同步（抓全部專案清單、載入目前這趟的最新資料）已經由外層的
@@ -1503,37 +1462,9 @@
             showToast('已恢復溫馨手帳底紋', 'info');
         };
 
-        async function getAllLocalAndCloudTrips() {
-            if (supabaseClient && currentUser) {
-                await fetchAllCloudTrips();
-            }
-            let mapTrips = {};
-            store.keys('local_trip_').forEach(k => {
-                try { const dat = JSON.parse(store.get(k)); if (dat && dat.id) mapTrips[dat.id] = dat; } catch(e){}
-            });
-            if (Object.keys(mapTrips).length === 0) {
-                mapTrips[currentTripId] = currentTripData;
-            }
-            return Object.values(mapTrips);
-        }
-
-        async function updateLandingCounts(preFetchedTrips) {
-            // 若呼叫端（例如 goHomeLanding wrapper）已經抓過一次最新的 trips 清單，
-            // 直接傳進來重複使用即可，不需要再多打一次 Supabase 網路請求。
-            const trips = preFetchedTrips || await getAllLocalAndCloudTrips();
-            const today = new Date().toISOString().split('T')[0];
-            let activeCount = 0;
-            let pastCount = 0;
-
-            trips.forEach(t => {
-                const end = t.endDate || today;
-                if (end >= today) activeCount++;
-                else pastCount++;
-            });
-
-            setElText('count-active', activeCount);
-            setElText('count-past', pastCount);
-        }
+        // 同理，getAllLocalAndCloudTrips／updateLandingCounts 下面也各自有一份更完整
+        // 的 window.* 版本（後者還支援 preFetchedTrips 參數，避免首頁重複打 Supabase），
+        // 這裡原本重複放的基礎版本同樣永遠不會真正被執行到，予以移除。
 
         window.openSharedTrip = async function(id) {
             try { history.replaceState(null, '', location.pathname); } catch (e) {}

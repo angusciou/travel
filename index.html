@@ -119,15 +119,20 @@
     <style>
         /* 手繪插畫底部導覽圖示：圖案完整保留、不裁切；文字標籤由程式另外加在下方
            圖示與文字尺寸用 clamp() 隨螢幕寬度自動縮放，在各種手機寬度下都盡量放到最大，
-           同時留有安全間距避免在最窄的手機（約360px寬）上彼此重疊。 */
+           同時留有安全間距避免在最窄的手機（約360px寬）上彼此重疊。
+           這裡的 13.5vw／3.3vw 是以「真實螢幕寬度」為準，跟「字體大小」設定的整體等比例縮放
+           各自獨立；所以額外除以 var(--app-scale) 來抵銷外層 body 的放大，讓導覽列圖示與文字
+           維持固定大小，不會因為選了中/大/特大，導致 6 個圖示擠不下一排而被切到螢幕外。 */
         .nav-illust-whole{
-            width:clamp(46px, 13.5vw, 62px); height:clamp(46px, 13.5vw, 62px);
+            width:calc(clamp(46px, 13.5vw, 62px) / var(--app-scale, 1));
+            height:calc(clamp(46px, 13.5vw, 62px) / var(--app-scale, 1));
             display:flex; align-items:center; justify-content:center;
         }
         .nav-illust-whole img{ width:100%; height:100%; object-fit:contain; display:block; }
         .nav-illust-label{
             font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;
-            font-size:clamp(12px, 3.3vw, 15.5px); font-weight:900; color:inherit;
+            font-size:calc(clamp(12px, 3.3vw, 15.5px) / var(--app-scale, 1));
+            font-weight:900; color:inherit;
             line-height:1.15; margin-top:1px; white-space:nowrap;
         }
         /* 點選底部導覽按鈕時向上浮動，清楚標示目前所在頁面 */

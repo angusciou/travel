@@ -44,6 +44,24 @@
         } catch(e) {}
     </script>
 
+    <!-- 字體大小設定：越早套用越好，避免畫面先以預設大小顯示再跳變 -->
+    <script>
+        window.FONT_SIZE_SCALES = (function () {
+            // 旅書列表內文目前的基準字級是 11px；「中」= 基準+2，之後每一級再加 2px，
+            // 换算成同一個縮放比例套用到全站（含圖示、間距），讓整體等比例放大，不只是文字。
+            const REF = 11;
+            return { small: 1, medium: (REF + 2) / REF, large: (REF + 4) / REF, xlarge: (REF + 6) / REF };
+        })();
+        window.FONT_SIZE_LABELS = { small: '小', medium: '中', large: '大', xlarge: '特大' };
+        (function () {
+            try {
+                const size = localStorage.getItem('app_font_size_v1') || 'small';
+                const scale = window.FONT_SIZE_SCALES[size] || 1;
+                document.documentElement.style.zoom = scale;
+            } catch (e) {}
+        })();
+    </script>
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -1068,6 +1086,11 @@
                 <div><label class="block font-bold text-[#4A2E14] mb-1">密碼</label><input type="password" id="reg-password" required minlength="6" class="w-full border border-[#EADBC0] bg-white rounded-lg p-1.5 outline-none"></div>
                 <button type="submit" class="w-full bg-[#35B27E] text-white font-bold py-2 rounded-xl">註冊新帳號</button>
             </form>
+
+            <div class="bg-[#FDF6E2] p-2 rounded-xl border border-[#EADBC0] space-y-1.5">
+                <label class="block font-bold text-[#4A2E14]">字體大小 <span class="font-normal text-[#8C6A4A]">(整個App的文字與版面會一起等比例縮放)</span></label>
+                <div class="grid grid-cols-4 gap-1.5" id="font-size-picker"></div>
+            </div>
 
             <div id="auth-logged-in-panel" class="hidden space-y-2">
                 <div class="bg-[#C9F0DF]/50 p-2 rounded-xl border border-[#A4DEC5]">
@@ -4524,6 +4547,29 @@
     }
     return target;
   };
+
+  // ===== 字體大小設定（小／中／大／特大，整站等比例縮放） =====
+  function renderFontSizePicker() {
+    const box = $('font-size-picker'); if (!box) return;
+    let cur = 'small'; try { cur = localStorage.getItem('app_font_size_v1') || 'small'; } catch (e) {}
+    box.innerHTML = Object.keys(window.FONT_SIZE_SCALES).map(key => {
+      const active = key === cur;
+      return `<button onclick="setAppFontSize('${key}')" class="py-1.5 rounded-lg border font-bold ${active ? 'bg-[#F3A333] border-[#F3A333] text-white' : 'bg-white border-[#EADBC0] text-[#4A2E14]'}">${window.FONT_SIZE_LABELS[key]}</button>`;
+    }).join('');
+  }
+  window.setAppFontSize = function (size) {
+    if (!window.FONT_SIZE_SCALES[size]) size = 'small';
+    const scale = window.FONT_SIZE_SCALES[size];
+    document.documentElement.style.zoom = scale;
+    try { localStorage.setItem('app_font_size_v1', size); } catch (e) {}
+    renderFontSizePicker();
+  };
+  const _oamFontSize = window.openModal;
+  window.openModal = function (id) {
+    _oamFontSize(id);
+    if (id === 'auth-modal') renderFontSizePicker();
+  };
+
   function applyHomeBg() {
     const home = $('page-home'); if (!home) return;
     let custom = ''; try { custom = store.get('home_custom_bg') || ''; } catch (e) {}

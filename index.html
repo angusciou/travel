@@ -879,6 +879,8 @@
                                 <option value="normal">均分模式</option>
                                 <option value="payer_excluded">代墊模式(不含付款人)</option>
                                 <option value="self">自行付款(無需分攤)</option>
+                                <option value="custom_amount">自訂金額</option>
+                                <option value="custom_ratio">自訂比例</option>
                             </select>
                         </div>
                     </div>
@@ -889,6 +891,11 @@
                     <div id="event-expense-member-picker" class="hidden space-y-1 bg-white/70 border border-[#A4DEC5] rounded-lg p-1.5">
                         <p class="text-[9px] font-bold text-[#537868]">專案成員快選（打勾＝分帳成員，●＝付款人）</p>
                         <div id="event-expense-member-picker-list" class="space-y-1"></div>
+                    </div>
+                    <div id="event-expense-split-detail" class="hidden space-y-1 bg-white/70 border border-[#A4DEC5] rounded-lg p-1.5">
+                        <p class="text-[9px] font-bold text-[#537868]">自訂每人金額／比例</p>
+                        <div id="event-expense-split-detail-list" class="space-y-1"></div>
+                        <p id="event-expense-split-detail-hint" class="text-[9px] text-[#2B8A60]"></p>
                     </div>
                 </div>
 
@@ -937,6 +944,8 @@
                         <option value="normal">均分模式 (付款人也參與分攤)</option>
                         <option value="payer_excluded">代墊模式 (付款人不需付錢，僅分攤人還款)</option>
                         <option value="self">自行付款 (付款人自己負擔，不需分攤、不產生欠款)</option>
+                        <option value="custom_amount">自訂金額 (自己指定每人要分擔多少錢)</option>
+                        <option value="custom_ratio">自訂比例 (自己指定每人的分攤比例/份數)</option>
                     </select>
                 </div>
                 <div>
@@ -946,6 +955,11 @@
                 <div id="expense-member-picker" class="hidden space-y-1 bg-[#FDF6E2]/60 border border-[#EADBC0] rounded-lg p-1.5">
                     <p class="text-[9px] font-bold text-[#8C6A4A]">專案成員快選（打勾＝分帳成員，●＝付款人）</p>
                     <div id="expense-member-picker-list" class="space-y-1"></div>
+                </div>
+                <div id="expense-split-detail" class="hidden space-y-1 bg-[#FDF6E2]/60 border border-[#EADBC0] rounded-lg p-1.5">
+                    <p class="text-[9px] font-bold text-[#8C6A4A]">自訂每人金額／比例</p>
+                    <div id="expense-split-detail-list" class="space-y-1"></div>
+                    <p id="expense-split-detail-hint" class="text-[9px] text-[#2B8A60]"></p>
                 </div>
                 <div class="space-y-1.5">
                     <label class="block font-bold text-[#4A2E14]">商品照片</label>
@@ -1727,6 +1741,70 @@
         }
 
 
+        // 計算單筆花費裡，每位分帳成員實際要負擔多少錢（以「分」為單位的整數），
+        // 均分／代墊模式照人數平分，自訂金額／比例模式則依使用者填的 splitDetail 計算；
+        // 不論哪種模式，回傳結果加總永遠剛好等於這筆花費的總金額（餘數或誤差一律算在付款人身上），
+        // 「智慧結算」跟「每人收支總表」共用這份邏輯，確保兩邊算出來的數字永遠一致。
+        function computeExpenseShares(ex) {
+            if (!ex) return [];
+            const payer = String(ex.payer || '').trim();
+            const amount = Number(ex.amount);
+            if (!Number.isFinite(amount) || amount <= 0) return [];
+            const totalCents = Math.round(amount * 100);
+            if (totalCents <= 0) return [];
+            let participants = Array.isArray(ex.participants)
+                ? [...new Set(ex.participants.map(p => String(p || '').trim()).filter(Boolean))]
+                : [];
+            const mode = ex.splitMode || 'normal';
+            const isCustom = mode === 'custom_amount' || mode === 'custom_ratio';
+            if (mode === 'payer_excluded') participants = participants.filter(p => p !== payer);
+            else if (!isCustom && !participants.includes(payer)) participants.push(payer);
+            if (participants.length === 0) return [];
+
+            if (isCustom && ex.splitDetail && typeof ex.splitDetail === 'object') {
+                if (mode === 'custom_amount') {
+                    // 使用者自己指定每人金額：直接依填寫的金額分配，不足或超過總金額的差額算在付款人身上，
+                    // 確保加總永遠等於這筆花費的總金額，結算不會對不起來。
+                    const out = [];
+                    let assigned = 0;
+                    participants.forEach(p => {
+                        const v = Number(ex.splitDetail[p]);
+                        const cents = Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0;
+                        if (cents > 0) { out.push({ person: p, cents }); assigned += cents; }
+                    });
+                    const diff = totalCents - assigned;
+                    if (diff !== 0) {
+                        const idx = out.findIndex(o => o.person === payer);
+                        if (idx >= 0) out[idx].cents += diff;
+                        else if (payer) out.push({ person: payer, cents: diff });
+                    }
+                    return out.filter(o => o.cents !== 0);
+                }
+                // custom_ratio：依使用者填的權重比例分配總金額，餘數依小數部分大小、由大到小依序補1分，
+                // 確保加總完全等於總金額。
+                const weights = participants.map(p => Math.max(0, Number(ex.splitDetail[p]) || 0));
+                const totalWeight = weights.reduce((s, w) => s + w, 0);
+                if (totalWeight > 0) {
+                    const raw = weights.map(w => totalCents * w / totalWeight);
+                    const out = participants.map((p, i) => ({ person: p, cents: Math.floor(raw[i]) }));
+                    let remainder = totalCents - out.reduce((s, o) => s + o.cents, 0);
+                    const order = raw.map((r, i) => ({ i, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac);
+                    let oi = 0;
+                    while (remainder > 0 && oi < order.length) { out[order[oi].i].cents += 1; remainder--; oi++; }
+                    return out.filter(o => o.cents !== 0);
+                }
+                // 沒有任何人填比例：往下走一般均分當作保底，避免這筆花費完全算不出分帳
+            }
+
+            const baseShare = Math.floor(totalCents / participants.length);
+            let remainder = totalCents - baseShare * participants.length;
+            return participants.map(person => {
+                const share = baseShare + (remainder > 0 ? 1 : 0);
+                if (remainder > 0) remainder -= 1;
+                return { person, cents: share };
+            });
+        }
+
         function calculateSettlementTransfers(expenses) {
             const net = new Map();
             const addNet = (person, cents) => { if (person) net.set(person, (net.get(person) || 0) + cents); };
@@ -1737,21 +1815,10 @@
                 if (!payer || !Number.isFinite(amount) || amount <= 0) return;
                 const totalCents = Math.round(amount * 100);
                 if (totalCents <= 0) return;
-                let participants = Array.isArray(ex.participants)
-                    ? [...new Set(ex.participants.map(p => String(p || '').trim()).filter(Boolean))]
-                    : [];
-                const mode = ex.splitMode || 'normal';
-                if (mode === 'payer_excluded') participants = participants.filter(p => p !== payer);
-                else if (!participants.includes(payer)) participants.push(payer);
-                if (participants.length === 0) return;
+                const shares = computeExpenseShares(ex);
+                if (shares.length === 0) return;
                 addNet(payer, totalCents);
-                const baseShare = Math.floor(totalCents / participants.length);
-                let remainder = totalCents - baseShare * participants.length;
-                participants.forEach(person => {
-                    const share = baseShare + (remainder > 0 ? 1 : 0);
-                    if (remainder > 0) remainder -= 1;
-                    addNet(person, -share);
-                });
+                shares.forEach(({ person, cents }) => addNet(person, -cents));
             });
             const balances = {};
             net.forEach((cents, person) => { if (Math.abs(cents) >= 1) balances[person] = cents; });
@@ -2026,6 +2093,8 @@
             const expSplitMode = document.getElementById('event-expense-split-mode').value;
             const partsStr = document.getElementById('event-expense-participants').value;
             const expParticipants = expSplitMode === 'self' ? [expPayer] : (partsStr ? partsStr.split(',').map(s => s.trim()).filter(Boolean) : ['阿凱', '小美', '豆豆']);
+            const expSplitDetail = (expSplitMode === 'custom_amount' || expSplitMode === 'custom_ratio')
+                ? (window.readSplitDetailValues ? window.readSplitDetailValues('event-expense') : null) : null;
 
             const startDateObj = new Date(currentTripData.startDate);
             startDateObj.setUTCDate(startDateObj.getUTCDate() + (day - 1));
@@ -2037,6 +2106,7 @@
                     item.day = day; item.time = time; item.title = title; item.address = address; item.type = type;
                     item.cost = cost; item.costCurrency = costCurrency; item.expensePayer = expPayer;
                     item.expenseSplitMode = expSplitMode; item.expenseParticipants = expParticipants;
+                    if (expSplitDetail) item.expenseSplitDetail = expSplitDetail; else delete item.expenseSplitDetail;
                     item.syncDismissed = cost > 0 && !linkExpense;
 
                     if (cost > 0 && linkExpense) {
@@ -2045,15 +2115,16 @@
                             if (exItem) {
                                 exItem.title = title; exItem.amount = cost; exItem.currency = costCurrency; exItem.date = eventDateStr;
                                 exItem.payer = expPayer || '阿凱'; exItem.category = type; exItem.splitMode = expSplitMode; exItem.participants = expParticipants;
+                                if (expSplitDetail) exItem.splitDetail = expSplitDetail; else delete exItem.splitDetail;
                             } else {
                                 const newExId = 'ex_' + Date.now();
                                 item.linkedExpenseId = newExId;
-                                currentTripData.expenses.push({ id: newExId, title, amount: cost, currency: costCurrency, date: eventDateStr, payer: expPayer || '阿凱', category: type, splitMode: expSplitMode, participants: expParticipants });
+                                currentTripData.expenses.push({ id: newExId, title, amount: cost, currency: costCurrency, date: eventDateStr, payer: expPayer || '阿凱', category: type, splitMode: expSplitMode, participants: expParticipants, splitDetail: expSplitDetail });
                             }
                         } else {
                             const newExId = 'ex_' + Date.now();
                             item.linkedExpenseId = newExId;
-                            currentTripData.expenses.push({ id: newExId, title, amount: cost, currency: costCurrency, date: eventDateStr, payer: expPayer || '阿凱', category: type, splitMode: expSplitMode, participants: expParticipants });
+                            currentTripData.expenses.push({ id: newExId, title, amount: cost, currency: costCurrency, date: eventDateStr, payer: expPayer || '阿凱', category: type, splitMode: expSplitMode, participants: expParticipants, splitDetail: expSplitDetail });
                         }
                     } else if (item.linkedExpenseId) {
                         currentTripData.expenses = currentTripData.expenses.filter(ex => ex.id !== item.linkedExpenseId);
@@ -2066,12 +2137,12 @@
                 let linkedExId = null;
                 if (cost > 0 && linkExpense) {
                     linkedExId = 'ex_' + Date.now();
-                    currentTripData.expenses.push({ id: linkedExId, title, amount: cost, currency: costCurrency, date: eventDateStr, payer: expPayer || '阿凱', category: type, splitMode: expSplitMode, participants: expParticipants });
+                    currentTripData.expenses.push({ id: linkedExId, title, amount: cost, currency: costCurrency, date: eventDateStr, payer: expPayer || '阿凱', category: type, splitMode: expSplitMode, participants: expParticipants, splitDetail: expSplitDetail });
                 }
                 currentTripData.itinerary.push({
                     id: newEvId, day, time, title, address, type, cost, costCurrency, notes: '',
                     linkedExpenseId: linkedExId, syncDismissed: cost > 0 && !linkExpense,
-                    expensePayer: expPayer, expenseSplitMode: expSplitMode, expenseParticipants: expParticipants
+                    expensePayer: expPayer, expenseSplitMode: expSplitMode, expenseParticipants: expParticipants, expenseSplitDetail: expSplitDetail
                 });
                 showToast('行程與花費新增成功', 'success');
             }
@@ -2420,15 +2491,20 @@
       if (!payer || !Number.isFinite(conv) || conv <= 0) return;
       const total = Math.round(conv * scale);
       if (total <= 0) return;
-      let parts = [...new Set((Array.isArray(ex.participants) ? ex.participants : []).map(p => String(p || '').trim()).filter(Boolean))];
-      if (ex.splitMode === 'payer_excluded') parts = parts.filter(p => p !== payer);
-      else if (!parts.includes(payer)) parts.push(payer);
-      if (!parts.length) return;
-      const base = Math.floor(total / parts.length);
-      let rem = total - base * parts.length;
-      parts.forEach(p => {
-        const share = base + (rem > 0 ? 1 : 0);
-        if (rem > 0) rem--;
+      // 先用共用的 computeExpenseShares() 算出「原幣別」下每人該負擔多少（支援均分／代墊／自訂金額／自訂比例全部模式），
+      // 再依比例換算成目前顯示幣別的金額，餘數用跟 custom_ratio 一樣的「依小數大小依序補1」方式分配，
+      // 確保換算後加總仍然剛好等於 total，不會因為跨幣別換算而兜不起來。
+      const nativeShares = computeExpenseShares(ex);
+      if (!nativeShares.length) return;
+      const nativeTotal = nativeShares.reduce((s, x) => s + x.cents, 0);
+      if (nativeTotal <= 0) return;
+      const raw = nativeShares.map(x => total * x.cents / nativeTotal);
+      const converted = nativeShares.map((x, i) => ({ person: x.person, cents: Math.floor(raw[i]) }));
+      let remainder = total - converted.reduce((s, x) => s + x.cents, 0);
+      const order = raw.map((r, i) => ({ i, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac);
+      let oi = 0;
+      while (remainder > 0 && oi < order.length) { converted[order[oi].i].cents += 1; remainder--; oi++; }
+      converted.forEach(({ person: p, cents: share }) => {
         if (p === payer) return;
         out.push({ debtor: p, creditor: payer, cents: share, exId: ex.id, title: ex.title, date: ex.date, from: curOf(ex.currency), orig: Number(ex.amount) });
       });
@@ -3615,7 +3691,7 @@
       setElText('remaining-budget-display', blocked ? '-' : fmtMoney(budget - overall, cur));
       setElText('per-person-display', blocked ? '-' : fmtMoney(total / members, cur));
     }
-    const modeLabel = m => m === 'payer_excluded' ? '代墊' : m === 'self' ? '自付' : '均分';
+    const modeLabel = m => m === 'payer_excluded' ? '代墊' : m === 'self' ? '自付' : m === 'custom_amount' ? '自訂金額' : m === 'custom_ratio' ? '自訂比例' : '均分';
     const box = $('expense-list-container');
     if (box) {
       box.innerHTML = list.length ? list.slice().reverse().map(it => {
@@ -4334,6 +4410,80 @@
   Object.keys(SELF_MAP).forEach(mId => {
     if ($(mId)) $(mId).addEventListener('change', () => applySelfMode(mId));
   });
+
+  /* ============ 分帳模式：自訂金額／自訂比例 ============ */
+  const SPLIT_CFG = {
+    expense: { mode: 'expense-split-mode', parts: 'expense-participants', amount: 'expense-amount', box: 'expense-split-detail', list: 'expense-split-detail-list', hint: 'expense-split-detail-hint' },
+    'event-expense': { mode: 'event-expense-split-mode', parts: 'event-expense-participants', amount: 'event-cost', box: 'event-expense-split-detail', list: 'event-expense-split-detail-list', hint: 'event-expense-split-detail-hint' },
+  };
+  function parseParticipantsField(prefix) {
+    const cfg = SPLIT_CFG[prefix], el = cfg && $(cfg.parts);
+    if (!el) return [];
+    return el.value.split(',').map(s => s.trim()).filter(Boolean);
+  }
+  function readSplitDetailValues(prefix) {
+    const cfg = SPLIT_CFG[prefix], list = cfg && $(cfg.list);
+    const out = {};
+    if (!list) return out;
+    list.querySelectorAll('input[data-person]').forEach(inp => {
+      const v = Number(inp.value);
+      if (Number.isFinite(v) && v > 0) out[inp.dataset.person] = v;
+    });
+    return out;
+  }
+  window.readSplitDetailValues = readSplitDetailValues;
+  window.updateSplitDetailHint = function (prefix) {
+    const cfg = SPLIT_CFG[prefix]; if (!cfg) return;
+    const modeEl = $(cfg.mode), hintEl = $(cfg.hint), amountEl = $(cfg.amount);
+    if (!modeEl || !hintEl) return;
+    const mode = modeEl.value;
+    const detail = readSplitDetailValues(prefix);
+    if (mode === 'custom_amount') {
+      const total = Number(amountEl && amountEl.value) || 0;
+      const assigned = Object.values(detail).reduce((s, v) => s + v, 0);
+      const diff = Math.round((total - assigned) * 100) / 100;
+      if (Math.abs(diff) < 0.01) hintEl.textContent = `✅ 已分配 ${assigned} / 總金額 ${total}`;
+      else if (diff > 0) hintEl.textContent = `尚差 ${diff} 未分配，差額會自動算在付款人身上`;
+      else hintEl.textContent = `⚠️ 已超過總金額 ${Math.abs(diff)}，超出部分會從付款人的份額扣回`;
+    } else if (mode === 'custom_ratio') {
+      const totalWeight = Object.values(detail).reduce((s, v) => s + v, 0);
+      hintEl.textContent = totalWeight > 0 ? `比例加總 ${totalWeight} 份，系統會依比例自動分配總金額` : '請至少為一人填寫比例份數';
+    } else {
+      hintEl.textContent = '';
+    }
+  };
+  window.renderSplitDetailInputs = function (prefix, existingDetail) {
+    const cfg = SPLIT_CFG[prefix]; if (!cfg) return;
+    const modeEl = $(cfg.mode), box = $(cfg.box), list = $(cfg.list);
+    if (!modeEl || !box || !list) return;
+    const mode = modeEl.value;
+    if (mode !== 'custom_amount' && mode !== 'custom_ratio') { box.classList.add('hidden'); list.innerHTML = ''; return; }
+    const people = parseParticipantsField(prefix);
+    // 保留畫面上已經輸入的數值，避免切換模式或改參與成員清單時把使用者剛打的東西洗掉
+    const prevVals = {};
+    list.querySelectorAll('input[data-person]').forEach(inp => { prevVals[inp.dataset.person] = inp.value; });
+    box.classList.remove('hidden');
+    if (!people.length) { list.innerHTML = '<p class="text-[9px] text-slate-400">請先填寫參與分攤成員</p>'; window.updateSplitDetailHint(prefix); return; }
+    list.innerHTML = people.map(p => {
+      const label = (typeof dn === 'function') ? dn(p) : p;
+      const val = (existingDetail && existingDetail[p] !== undefined) ? existingDetail[p]
+        : (prevVals[p] !== undefined ? prevVals[p] : '');
+      return `<div class="flex items-center gap-1.5">
+        <span class="w-14 truncate font-bold">${esc(label)}</span>
+        <input type="number" min="0" step="0.01" data-person="${esc(p)}" value="${esc(val)}" oninput="window.updateSplitDetailHint && window.updateSplitDetailHint('${prefix}')" class="flex-1 min-w-0 border border-[#EADBC0] bg-white rounded-lg p-1 outline-none text-[11px]">
+        <span class="text-[9px] text-slate-400 w-7 text-center">${mode === 'custom_amount' ? '元' : '份'}</span>
+      </div>`;
+    }).join('');
+    window.updateSplitDetailHint(prefix);
+  };
+  Object.keys(SPLIT_CFG).forEach(prefix => {
+    const cfg = SPLIT_CFG[prefix];
+    const modeEl = $(cfg.mode), partsEl = $(cfg.parts), amountEl = $(cfg.amount);
+    if (modeEl) modeEl.addEventListener('change', () => window.renderSplitDetailInputs(prefix));
+    if (partsEl) partsEl.addEventListener('input', () => window.renderSplitDetailInputs(prefix));
+    if (amountEl) amountEl.addEventListener('input', () => window.updateSplitDetailHint(prefix));
+  });
+
   const _oaeFix = window.openAddExpenseModal;
   window.openAddExpenseModal = function () {
     _oaeFix();
@@ -4675,6 +4825,7 @@
       // 整個送出流程（基本資料／付款方式／收據照片）到這裡才真正完整，只在這裡存檔一次。
       saveTripToCloud();
     }
+    return target;
   };
 
   window.pieLeaderLines = {
@@ -4777,6 +4928,7 @@
       if (t.dataset.role === 'part') {
         const checked = Array.from(list.querySelectorAll('[data-role="part"]')).filter(cb => cb.checked).map(cb => cb.dataset.name);
         partsInput.value = checked.join(', ');
+        if (window.renderSplitDetailInputs) window.renderSplitDetailInputs(prefix);
       }
     };
   }
@@ -4790,6 +4942,33 @@
   window.openAddEventModal = function () { _oaevMember(); renderMemberPicker('event-expense'); };
   const _eiiMember = window.editItineraryItem;
   window.editItineraryItem = function (id) { _eiiMember(id); renderMemberPicker('event-expense'); };
+
+  // 自訂金額／比例：新增時重置輸入框（均分模式下本來就隱藏），編輯既有項目時依原本存的 splitDetail 還原回畫面
+  const _oaeSplit = window.openAddExpenseModal;
+  window.openAddExpenseModal = function () { _oaeSplit(); if (window.renderSplitDetailInputs) window.renderSplitDetailInputs('expense', null); };
+  const _eeiSplit = window.editExpenseItem;
+  window.editExpenseItem = function (id) {
+    _eeiSplit(id);
+    const it = (currentTripData.expenses || []).find(e => e.id === id);
+    if (window.renderSplitDetailInputs) window.renderSplitDetailInputs('expense', it && it.splitDetail);
+  };
+  const _oaevSplit = window.openAddEventModal;
+  window.openAddEventModal = function () { _oaevSplit(); if (window.renderSplitDetailInputs) window.renderSplitDetailInputs('event-expense', null); };
+  const _eiiSplit = window.editItineraryItem;
+  window.editItineraryItem = function (id) {
+    _eiiSplit(id);
+    const it = (currentTripData.itinerary || []).find(i => i.id === id);
+    if (window.renderSplitDetailInputs) window.renderSplitDetailInputs('event-expense', it && it.expenseSplitDetail);
+  };
+  const _addExpSplit = window.handleAddExpense;
+  window.handleAddExpense = function (e) {
+    const modeEl = $('expense-split-mode');
+    const mode = modeEl && modeEl.value;
+    const detail = (mode === 'custom_amount' || mode === 'custom_ratio') ? readSplitDetailValues('expense') : null;
+    const target = _addExpSplit(e);
+    if (target) { if (detail) target.splitDetail = detail; else delete target.splitDetail; }
+    return target;
+  };
 
   /* ============ 好友名單：雲端同步（登入帳號跨裝置共用），本機 localStorage 僅作離線快取 ============ */
   function getFriendsList() {

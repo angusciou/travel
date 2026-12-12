@@ -3698,6 +3698,8 @@
             address: String(row[3] || row[2]), type: TYPE_MAP[ty] || (Object.values(TYPE_MAP).includes(ty) ? ty : 'sightseeing'),
             cost: Number(row[5]) || 0, costCurrency: /JPY|日圓|日幣|日元|¥|円/i.test(String(row[7] || '')) ? 'JPY' : 'TWD', notes: String(row[6] || '') });
         }
+        // 匯入預覽也按「第幾天」再「時間早晚」排序，跟正式匯入後的行程列表顯示順序一致，方便匯入前先確認順序對不對
+        parsedExcelEvents.sort((a, b) => (Number(a.day) - Number(b.day)) || String(a.time || '').localeCompare(String(b.time || '')));
         setElText('excel-preview-count', parsedExcelEvents.length);
         $('excel-preview-table').innerHTML = parsedExcelEvents.map(it => `<div>Day ${it.day} [${esc(it.time)}] ${esc(it.title)}</div>`).join('');
         $('excel-preview-area').classList.remove('hidden');

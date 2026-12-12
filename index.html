@@ -57,7 +57,7 @@
             try {
                 const size = localStorage.getItem('app_font_size_v1') || 'small';
                 const scale = window.FONT_SIZE_SCALES[size] || 1;
-                document.documentElement.style.zoom = scale;
+                document.documentElement.style.setProperty('--app-scale', scale);
             } catch (e) {}
         })();
     </script>
@@ -263,6 +263,18 @@
         .tb-stamp-cell { border: 1.8px solid #3D2410; border-radius: 12px; background: rgba(255,255,255,0.8); position: relative; }
         .tb-stamp-cell-num { position: absolute; top: -6px; left: -6px; width: 18px; height: 18px; border-radius: 50%; background: #E2574C; border: 1.5px solid #3D2410; color: #fff; font-size: 9.5px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
         .tb-summary-box { background: #FFF8E7; border: 1.5px dashed #B97A45; border-radius: 10px; padding: 7px 10px; font-size: 10px; color: #3D2410; line-height: 1.7; }
+    </style>
+
+    <!-- 字體大小縮放：用 transform scale 而非 CSS zoom，避免手機瀏覽器把放大誤判成分頁縮放、
+         導致滑動/拖曳頁面跑版後無法復原。body 的實際排版尺寸先除以縮放比例，再整體放大，
+         這樣瀏覽器自己認知的頁面大小完全沒變，不會觸發原生的橡皮筋捲動或縮放手勢。 -->
+    <style>
+        body {
+            transform: scale(var(--app-scale, 1)) !important;
+            transform-origin: top left !important;
+            width: calc(100vw / var(--app-scale, 1)) !important;
+            height: calc(100vh / var(--app-scale, 1)) !important;
+        }
     </style>
 </head>
 
@@ -4560,7 +4572,7 @@
   window.setAppFontSize = function (size) {
     if (!window.FONT_SIZE_SCALES[size]) size = 'small';
     const scale = window.FONT_SIZE_SCALES[size];
-    document.documentElement.style.zoom = scale;
+    document.documentElement.style.setProperty('--app-scale', scale);
     try { localStorage.setItem('app_font_size_v1', size); } catch (e) {}
     renderFontSizePicker();
   };
@@ -4569,6 +4581,21 @@
     _oamFontSize(id);
     if (id === 'auth-modal') renderFontSizePicker();
   };
+
+  // 匯出旅遊書時，不管使用者畫面上選的是哪一級字體大小，暫時還原成 1 倍再截圖，
+  // 確保 PDF/Word 輸出的版面比例固定、不受畫面顯示縮放影響。
+  if (window.exportTravelBook) {
+    const _etbScaleFix = window.exportTravelBook;
+    window.exportTravelBook = async function (format) {
+      const saved = document.documentElement.style.getPropertyValue('--app-scale') || '1';
+      document.documentElement.style.setProperty('--app-scale', '1');
+      try {
+        return await _etbScaleFix(format);
+      } finally {
+        document.documentElement.style.setProperty('--app-scale', saved);
+      }
+    };
+  }
 
   function applyHomeBg() {
     const home = $('page-home'); if (!home) return;

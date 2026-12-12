@@ -3692,6 +3692,7 @@
       setElText('per-person-display', blocked ? '-' : fmtMoney(total / members, cur));
     }
     const modeLabel = m => m === 'payer_excluded' ? '代墊' : m === 'self' ? '自付' : m === 'custom_amount' ? '自訂金額' : m === 'custom_ratio' ? '自訂比例' : '均分';
+    const payTag = it => it.paymentMethod === 'card' ? '💳 刷卡' + (it.cardNote ? '・' + esc(it.cardNote) : '') : '💵 現金';
     const box = $('expense-list-container');
     if (box) {
       box.innerHTML = list.length ? list.slice().reverse().map(it => {
@@ -3707,7 +3708,7 @@
         }
         return `
         <div data-id="${esc(it.id)}" class="bg-[#FDF6E2]/60 p-2 rounded-xl border border-[#EADBC0] flex items-center justify-between text-[11px] cursor-pointer">
-          <div class="min-w-0 flex items-center gap-2">${thumbHtml}<div class="min-w-0"><span class="font-bold text-[#4A2E14]">${esc(it.title)}</span><p class="text-[9px] text-[#8C6A4A]">${esc(it.date)} | 付款: ${esc(dn(it.payer))} | 模式: ${modeLabel(it.splitMode)}</p></div></div>
+          <div class="min-w-0 flex items-center gap-2">${thumbHtml}<div class="min-w-0"><span class="font-bold text-[#4A2E14]">${esc(it.title)}</span><p class="text-[9px] text-[#8C6A4A]">${esc(it.date)} | 付款: ${esc(dn(it.payer))} | 模式: ${modeLabel(it.splitMode)}</p><p class="text-[9px] text-[#8C6A4A] truncate">${payTag(it)}</p></div></div>
           <div class="flex items-center gap-1.5"><span class="font-bold text-[#2B8A60]">${fmtMoney(Number(it.amount), ec)}${approx}</span>
           <button data-act="del" class="text-slate-300 hover:text-red-500 p-1"><i class="fa-solid fa-xmark"></i></button></div></div>`; }).join('')
         : '<p class="text-[11px] text-[#8C6A4A] text-center py-3">無記帳紀錄</p>';

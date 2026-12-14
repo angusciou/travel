@@ -338,13 +338,11 @@
             <!-- 0. 迎賓首頁 (手帳風格 Landing Page) -->
             <div id="page-home" class="space-y-4 py-1 relative transition-all duration-500">
 
-                <!-- 首頁頂部：膠囊造型虛線點點裝飾條，裡面是吉普車隊（旅伴＋跟隨的貓狗鴨子刺蝟）小範圍來回巡航動畫 -->
-                <div id="tb-home-caravan-strip" class="relative rounded-full border border-[#EADBC0] overflow-hidden h-[72px]" style="background-color:#FBF7EE; background-image:radial-gradient(#E6D5B8 1.3px, transparent 1.3px); background-size:14px 14px; background-position:4px 4px;">
-                    <!-- 角落裝飾：小星星、小葉片 -->
-                    <span class="absolute left-4 top-2 text-[#F3C563] text-xs">✦</span>
-                    <span class="absolute left-10 bottom-2 text-[#D99B52] text-[10px]">🍃</span>
-                    <span class="absolute right-10 top-2 text-[#F3C563] text-[10px]">✧</span>
-                    <span class="absolute right-4 bottom-2 text-[#D99B52] text-xs">🍃</span>
+                <!-- 首頁頂部：膠囊造型風景裝飾條（底圖為使用者提供的藍天雲朵熱氣球草原插畫），
+                     裡面是吉普車隊（旅伴＋跟隨的貓狗鴨子刺蝟）慢慢地從一側完全離開畫面、再從同一側慢慢開回、
+                     橫越整條裝飾條後從另一側離開，如此反覆（不是在裝飾條內小範圍來回彈跳） -->
+                <div id="tb-home-caravan-strip" class="relative rounded-full border border-[#EADBC0] overflow-hidden h-[72px]">
+                    <img src="assets/home-strip-bg.jpg" alt="" class="absolute inset-0 w-full h-full object-cover" draggable="false">
                     <div id="tb-home-caravan-scene" class="relative h-full w-full flex items-center overflow-hidden">
                         <div id="tb-home-caravan-group" class="flex items-end gap-1.5 mx-auto" style="transform-origin:50% 100%;">
                             <img src="assets/header/jeep.webp" alt="" class="block h-[46px] w-auto flex-shrink-0" draggable="false">
@@ -5155,25 +5153,28 @@
     renderCollaboratorManageList();
   };
 
-  /* ============ 首頁膠囊裝飾條小吉普車隊：原地小範圍來回巡航 ============ */
+  /* ============ 首頁膠囊裝飾條小吉普車隊：慢慢完全離開畫面、再從同一側慢慢開回 ============ */
   /* 這裡的 5 張圖（吉普車＋狗／貓／鴨子／刺蝟）本身都是會自動循環播放的動圖（webp），
      每隻動物自己的跑動／騎車循環完全不用寫程式控制，瀏覽器會自動播放；
-     這段程式只負責讓「整群」在首頁這條膠囊裝飾條裡，來回巡航、靠近兩端減速滑行轉向。
+     這段程式只負責讓「整群」緩慢地橫越這條膠囊裝飾條：往左走到完全看不見後，
+     原地稍微停頓一下，再轉身慢慢從左邊同一側開回來，橫越整條裝飾條、從右邊完全離開畫面，
+     再停頓一下、轉身從右邊開回來，如此反覆，而不是像之前那樣在裝飾條裡小範圍來回彈跳。
      若這組元素被移除或尚未出現在畫面上，下面會安全地直接跳過。 */
   (function () {
     const scene = document.getElementById('tb-home-caravan-scene');
     const group = document.getElementById('tb-home-caravan-group');
     if (!scene || !group) return;
 
-    const RANGE = 60;         // 來回巡航的幅度（px）
-    const TURN_ZONE = 24;     // 接近兩端開始減速滑行轉向的區間
-    const maxSpeed = 1.1;
-    const minTurnSpeed = 0.22;
+    const maxSpeed = 0.55;      // 巡航速度（刻意放慢，不要很快地左右移動）
+    const EASE = 0.045;         // 停頓後重新起步的加速平滑程度（數字越小，起步越慢越柔和）
+    const PAUSE_MS = 1000;      // 完全離開畫面後，停頓多久再轉身開回來
 
-    let x = 0;
-    let direction = -1;
-    let scaleX = 1;
-    let currentSpeed = 0.85;
+    let x = 0;                  // 相對於「置中位置」的水平位移
+    let direction = -1;         // -1 = 往左開，1 = 往右開
+    let scaleX = 1;             // 1 = 車頭朝左，-1 = 翻轉朝右
+    let currentSpeed = 0;
+    let state = 'moving';       // 'moving' | 'paused'
+    let pauseUntil = 0;
     let lastTime = performance.now();
     let rafId = null;
 
@@ -5181,22 +5182,37 @@
       const dt = Math.min((now - lastTime) / 16.67, 2.5);
       lastTime = now;
 
-      const distToEdge = direction === -1 ? (x - (-RANGE)) : (RANGE - x);
-      let targetSpeed = maxSpeed;
-      if (distToEdge < TURN_ZONE) {
-        const ratio = Math.max(0, distToEdge / TURN_ZONE);
-        targetSpeed = minTurnSpeed + (maxSpeed - minTurnSpeed) * Math.pow(ratio, 0.75);
+      if (state === 'paused') {
+        if (now >= pauseUntil) state = 'moving';
+        rafId = requestAnimationFrame(animate);
+        return;
       }
-      currentSpeed += (targetSpeed - currentSpeed) * 0.12 * dt;
+
+      currentSpeed += (maxSpeed - currentSpeed) * EASE * dt;
       x += direction * currentSpeed * dt;
 
-      if (direction === -1 && x <= -RANGE) { x = -RANGE; direction = 1; }
-      else if (direction === 1 && x >= RANGE) { x = RANGE; direction = -1; }
+      // 動態量測畫面與車隊本身的寬度，確保「完全離開畫面」的判斷在任何螢幕尺寸下都準確
+      const sceneW = scene.clientWidth || 300;
+      const groupW = group.getBoundingClientRect().width || 150;
+      const exitBound = sceneW / 2 + groupW / 2 + 24;
 
-      const targetScaleX = direction === -1 ? 1 : -1;
-      scaleX += (targetScaleX - scaleX) * 0.14 * dt;
+      if (direction === -1 && x <= -exitBound) {
+        x = -exitBound;
+        direction = 1;
+        scaleX = -1;
+        currentSpeed = 0;
+        state = 'paused';
+        pauseUntil = now + PAUSE_MS;
+      } else if (direction === 1 && x >= exitBound) {
+        x = exitBound;
+        direction = -1;
+        scaleX = 1;
+        currentSpeed = 0;
+        state = 'paused';
+        pauseUntil = now + PAUSE_MS;
+      }
 
-      group.style.transform = `translateX(${x.toFixed(2)}px) scaleX(${scaleX.toFixed(4)})`;
+      group.style.transform = `translateX(${x.toFixed(2)}px) scaleX(${scaleX})`;
 
       rafId = requestAnimationFrame(animate);
     }

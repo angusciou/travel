@@ -319,19 +319,6 @@
             </div>
         </div>
 
-        <!-- 標題列正中間：吉普車隊（旅伴＋跟隨的貓狗鴨子刺蝟）小範圍來回巡航動畫，置於「旅書」標題與「安裝」按鈕中間 -->
-        <div class="flex-1 min-w-0 flex items-center justify-center overflow-hidden px-1">
-            <div id="tb-header-caravan-scene" class="relative h-9 w-full max-w-[108px] flex items-center overflow-hidden">
-                <div id="tb-header-caravan-group" class="flex items-end gap-0.5 mx-auto" style="transform-origin:50% 100%;">
-                    <img src="assets/header/jeep.webp" alt="" class="block h-[30px] w-auto flex-shrink-0" draggable="false">
-                    <img src="assets/header/dog.webp" alt="" class="block h-[17px] w-auto flex-shrink-0" draggable="false">
-                    <img src="assets/header/cat.webp" alt="" class="block h-[17px] w-auto flex-shrink-0" draggable="false">
-                    <img src="assets/header/duck.webp" alt="" class="block h-[17px] w-auto flex-shrink-0" draggable="false">
-                    <img src="assets/header/hedgehog.webp" alt="" class="block h-[17px] w-auto flex-shrink-0" draggable="false">
-                </div>
-            </div>
-        </div>
-
         <div class="flex items-center gap-1.5 flex-shrink-0 text-xs">
             <button onclick="openInstallGuide()" class="bg-[#FFF4DC] hover:bg-[#FCE8C3] text-[#8C5828] border border-[#E6CFA3] font-bold px-2.5 py-1 rounded-full transition flex items-center gap-1 text-[10px]" title="安裝 App 到手機桌面">
                 <i class="fa-solid fa-download text-[#E29A3B]"></i> 安裝
@@ -350,7 +337,25 @@
             
             <!-- 0. 迎賓首頁 (手帳風格 Landing Page) -->
             <div id="page-home" class="space-y-4 py-1 relative transition-all duration-500">
-                
+
+                <!-- 首頁頂部：膠囊造型虛線點點裝飾條，裡面是吉普車隊（旅伴＋跟隨的貓狗鴨子刺蝟）小範圍來回巡航動畫 -->
+                <div id="tb-home-caravan-strip" class="relative rounded-full border border-[#EADBC0] overflow-hidden h-[72px]" style="background-color:#FBF7EE; background-image:radial-gradient(#E6D5B8 1.3px, transparent 1.3px); background-size:14px 14px; background-position:4px 4px;">
+                    <!-- 角落裝飾：小星星、小葉片 -->
+                    <span class="absolute left-4 top-2 text-[#F3C563] text-xs">✦</span>
+                    <span class="absolute left-10 bottom-2 text-[#D99B52] text-[10px]">🍃</span>
+                    <span class="absolute right-10 top-2 text-[#F3C563] text-[10px]">✧</span>
+                    <span class="absolute right-4 bottom-2 text-[#D99B52] text-xs">🍃</span>
+                    <div id="tb-home-caravan-scene" class="relative h-full w-full flex items-center overflow-hidden">
+                        <div id="tb-home-caravan-group" class="flex items-end gap-1.5 mx-auto" style="transform-origin:50% 100%;">
+                            <img src="assets/header/jeep.webp" alt="" class="block h-[46px] w-auto flex-shrink-0" draggable="false">
+                            <img src="assets/header/dog.webp" alt="" class="block h-[26px] w-auto flex-shrink-0" draggable="false">
+                            <img src="assets/header/cat.webp" alt="" class="block h-[26px] w-auto flex-shrink-0" draggable="false">
+                            <img src="assets/header/duck.webp" alt="" class="block h-[26px] w-auto flex-shrink-0" draggable="false">
+                            <img src="assets/header/hedgehog.webp" alt="" class="block h-[26px] w-auto flex-shrink-0" draggable="false">
+                        </div>
+                    </div>
+                </div>
+
                 <!-- 頂部 L 型取景框標題區（仿範例 TRIP DIARY 手帳標題） -->
                 <div class="journal-frame">
                     <div class="journal-frame-inner flex items-start justify-between">
@@ -5150,26 +5155,25 @@
     renderCollaboratorManageList();
   };
 
-  /* ============ 標題列小吉普車隊：原地小範圍來回巡航 ============ */
+  /* ============ 首頁膠囊裝飾條小吉普車隊：原地小範圍來回巡航 ============ */
   /* 這裡的 5 張圖（吉普車＋狗／貓／鴨子／刺蝟）本身都是會自動循環播放的動圖（webp），
      每隻動物自己的跑動／騎車循環完全不用寫程式控制，瀏覽器會自動播放；
-     這段程式只負責讓「整群」在標題列這個小空間裡，小幅度來回巡航、靠近兩端減速滑行轉向，
-     跟首頁大插畫banner用同一套邏輯，只是幅度縮小很多以配合標題列的窄小空間。
+     這段程式只負責讓「整群」在首頁這條膠囊裝飾條裡，來回巡航、靠近兩端減速滑行轉向。
      若這組元素被移除或尚未出現在畫面上，下面會安全地直接跳過。 */
   (function () {
-    const scene = document.getElementById('tb-header-caravan-scene');
-    const group = document.getElementById('tb-header-caravan-group');
+    const scene = document.getElementById('tb-home-caravan-scene');
+    const group = document.getElementById('tb-home-caravan-group');
     if (!scene || !group) return;
 
-    const RANGE = 14;         // 來回巡航的幅度（px）
-    const TURN_ZONE = 6;      // 接近兩端開始減速滑行轉向的區間
-    const maxSpeed = 0.26;
-    const minTurnSpeed = 0.05;
+    const RANGE = 60;         // 來回巡航的幅度（px）
+    const TURN_ZONE = 24;     // 接近兩端開始減速滑行轉向的區間
+    const maxSpeed = 1.1;
+    const minTurnSpeed = 0.22;
 
     let x = 0;
     let direction = -1;
     let scaleX = 1;
-    let currentSpeed = 0.2;
+    let currentSpeed = 0.85;
     let lastTime = performance.now();
     let rafId = null;
 

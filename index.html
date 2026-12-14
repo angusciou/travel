@@ -334,6 +334,472 @@
             <!-- 0. 迎賓首頁 (手帳風格 Landing Page) -->
             <div id="page-home" class="space-y-4 py-1 relative transition-all duration-500">
                 
+                <!-- 首頁頂部：日系手繪粉彩旅書風景動態插畫（滿載旅伴的吉普車隊左右巡航，到邊緣會減速滑行轉向） -->
+                <div class="rounded-3xl overflow-hidden border border-[#EADBC0] shadow-xs mb-1 bg-[#DDF0EC]">
+                    <svg id="tb-caravan-scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="100%" height="100%" style="display:block;aspect-ratio:1200/600;" preserveAspectRatio="xMidYMid slice">
+                        <defs>
+                            <!-- 柔和手繪陰影濾鏡 -->
+                            <filter id="tb-caravan-soft-shadow" x="-10%" y="-10%" width="120%" height="120%">
+                                <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#6D4C41" flood-opacity="0.15"/>
+                            </filter>
+
+                            <!-- 天空漸層 -->
+                            <linearGradient id="tb-caravan-sky-grad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#DDF0EC"/>
+                                <stop offset="65%" stop-color="#F7F5EA"/>
+                                <stop offset="100%" stop-color="#FDF8EE"/>
+                            </linearGradient>
+
+                            <!-- 草地漸層 -->
+                            <linearGradient id="tb-caravan-meadow-grad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#DCE8C8"/>
+                                <stop offset="50%" stop-color="#CFE0B4"/>
+                                <stop offset="100%" stop-color="#C1D6A1"/>
+                            </linearGradient>
+
+                            <!-- 遠山漸層 -->
+                            <linearGradient id="tb-caravan-mountain-grad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#C2D5D3"/>
+                                <stop offset="100%" stop-color="#DAE5DC"/>
+                            </linearGradient>
+
+                            <!-- 公路漸層 -->
+                            <linearGradient id="tb-caravan-road-grad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#F5EAD6"/>
+                                <stop offset="100%" stop-color="#EAD8BA"/>
+                            </linearGradient>
+
+                            <!-- 熱氣球漸層 -->
+                            <linearGradient id="tb-caravan-balloon-grad" x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="0%" stop-color="#F4A29E"/>
+                                <stop offset="50%" stop-color="#F6D57E"/>
+                                <stop offset="100%" stop-color="#F4A29E"/>
+                            </linearGradient>
+
+                            <!-- 可愛車輪元件 -->
+                            <g id="tb-caravan-wheel">
+                                <circle cx="0" cy="0" r="30" fill="#635A56" stroke="#6D4C41" stroke-width="3.5"/>
+                                <circle cx="0" cy="0" r="22" fill="#786E69" stroke="#6D4C41" stroke-width="2"/>
+                                <circle cx="0" cy="0" r="15" fill="#EDE4D5" stroke="#6D4C41" stroke-width="3"/>
+                                <circle cx="0" cy="0" r="6" fill="#A3D2CA" stroke="#6D4C41" stroke-width="2.5"/>
+                                <line x1="0" y1="-15" x2="0" y2="-6" stroke="#6D4C41" stroke-width="2.5" stroke-linecap="round"/>
+                                <line x1="0" y1="6" x2="0" y2="15" stroke="#6D4C41" stroke-width="2.5" stroke-linecap="round"/>
+                                <line x1="-15" y1="0" x2="-6" y2="0" stroke="#6D4C41" stroke-width="2.5" stroke-linecap="round"/>
+                                <line x1="6" y1="0" x2="15" y2="0" stroke="#6D4C41" stroke-width="2.5" stroke-linecap="round"/>
+                            </g>
+
+                            <!-- 閃亮星星裝飾 -->
+                            <path id="tb-caravan-sparkle" d="M 0,-10 Q 2,-2 10,0 Q 2,2 0,10 Q -2,2 -10,0 Q -2,-2 0,-10 Z" fill="#F6D57E" stroke="#6D4C41" stroke-width="1.5" stroke-linejoin="round"/>
+                        </defs>
+
+                        <style>
+                            /* 整體手繪線條與溫馨粉彩設定（全部以 #tb-caravan-scene 範圍，避免跟App其他樣式衝突） */
+                            #tb-caravan-scene .ink { stroke: #6D4C41; stroke-linecap: round; stroke-linejoin: round; }
+
+                            @keyframes tbCaravanCloudDrift { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(18px); } }
+                            @keyframes tbCaravanBalloonFloat { 0%, 100% { transform: translateY(0px) rotate(-1.5deg); } 50% { transform: translateY(-14px) rotate(1.5deg); } }
+                            @keyframes tbCaravanWindmillSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+                            @keyframes tbCaravanSparklePulse { 0%, 100% { transform: scale(0.85); opacity: 0.7; } 50% { transform: scale(1.15); opacity: 1; } }
+                            @keyframes tbCaravanCarBounce { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3.5px); } }
+                            @keyframes tbCaravanWheelRollLeft { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+                            @keyframes tbCaravanAnimalHop { 0%, 100% { transform: translateY(0px) rotate(0deg); } 40% { transform: translateY(-9px) rotate(-4deg); } 75% { transform: translateY(-2px) rotate(3deg); } }
+                            @keyframes tbCaravanScooterBounce { 0%, 100% { transform: translateY(0px) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
+                            @keyframes tbCaravanFlagWave { 0%, 100% { transform: skewY(0deg) scaleX(1); } 50% { transform: skewY(6deg) scaleX(0.92); } }
+                            @keyframes tbCaravanDustPuff { 0% { transform: translate(0, 0) scale(0.5); opacity: 0.8; } 100% { transform: translate(28px, -10px) scale(1.35); opacity: 0; } }
+
+                            #tb-caravan-scene .cloud-float { animation: tbCaravanCloudDrift 9s ease-in-out infinite; }
+                            #tb-caravan-scene .cloud-float-slow { animation: tbCaravanCloudDrift 13s ease-in-out infinite reverse; }
+                            #tb-caravan-scene .balloon-float { transform-origin: 940px 150px; animation: tbCaravanBalloonFloat 7s ease-in-out infinite; }
+                            #tb-caravan-scene .windmill-blades { transform-origin: 1020px 278px; animation: tbCaravanWindmillSpin 12s linear infinite; }
+                            #tb-caravan-scene .windmill-blades-small { transform-origin: 946px 294px; animation: tbCaravanWindmillSpin 15s linear infinite; }
+                            #tb-caravan-scene .sparkle-anim { animation: tbCaravanSparklePulse 3s ease-in-out infinite; }
+                            #tb-caravan-scene .car-body-bob { animation: tbCaravanCarBounce 0.42s ease-in-out infinite; }
+                            #tb-caravan-scene .wheel-spin { animation: tbCaravanWheelRollLeft 0.7s linear infinite; }
+                            #tb-caravan-scene .dog-hop { animation: tbCaravanAnimalHop 0.48s ease-in-out infinite; }
+                            #tb-caravan-scene .cat-hop { animation: tbCaravanAnimalHop 0.48s ease-in-out 0.14s infinite; }
+                            #tb-caravan-scene .duck-ride { animation: tbCaravanScooterBounce 0.36s ease-in-out infinite; }
+                            #tb-caravan-scene .hedgehog-hop { animation: tbCaravanAnimalHop 0.44s ease-in-out 0.24s infinite; }
+                            #tb-caravan-scene .flag-flutter { transform-origin: 365px 150px; animation: tbCaravanFlagWave 0.6s ease-in-out infinite; }
+                            #tb-caravan-scene .dust-1 { animation: tbCaravanDustPuff 0.9s ease-out infinite; }
+                            #tb-caravan-scene .dust-2 { animation: tbCaravanDustPuff 0.9s ease-out 0.45s infinite; }
+                        </style>
+
+                        <!-- ==================== 1. 背景場景層 ==================== -->
+                        <g id="tb-caravan-background-scene">
+                            <rect x="0" y="0" width="1200" height="600" fill="url(#tb-caravan-sky-grad)"/>
+
+                            <g class="cloud-float-slow" opacity="0.85">
+                                <path d="M -20,235 Q 35,185 95,215 Q 150,180 215,220 Q 270,210 310,245 L -20,245 Z" fill="#FDFBF4" stroke="#B7C9C3" stroke-width="2"/>
+                                <path d="M 880,235 Q 940,185 1010,210 Q 1070,165 1140,200 Q 1185,180 1220,215 L 1220,250 L 880,250 Z" fill="#FDFBF4" stroke="#B7C9C3" stroke-width="2"/>
+                            </g>
+
+                            <g class="cloud-float" transform="translate(230, 105)">
+                                <path d="M -55,15 C -75,15 -85,-10 -65,-22 C -65,-48 -35,-60 -15,-45 C 0,-68 40,-62 48,-35 C 72,-32 78,-2 58,15 C 62,32 40,42 22,32 C 5,45 -25,42 -35,28 C -48,32 -58,24 -55,15 Z"
+                                    fill="#FFFDF7" class="ink" stroke-width="2.5"/>
+                                <circle cx="-14" cy="-6" r="3.2" fill="#6D4C41"/>
+                                <circle cx="14" cy="-6" r="3.2" fill="#6D4C41"/>
+                                <path d="M -6,1 Q 0,8 6,1" fill="none" class="ink" stroke-width="2.5"/>
+                                <ellipse cx="-24" cy="1" rx="6" ry="3.5" fill="#F4A29E" opacity="0.65"/>
+                                <ellipse cx="24" cy="1" rx="6" ry="3.5" fill="#F4A29E" opacity="0.65"/>
+                            </g>
+
+                            <g class="cloud-float-slow" transform="translate(415, 78)">
+                                <path d="M -28,8 C -38,8 -42,-6 -30,-12 C -26,-26 -6,-28 2,-18 C 14,-26 32,-18 30,-4 C 40,0 36,12 24,12 L -28,12 Z"
+                                    fill="#FFFDF7" class="ink" stroke-width="2"/>
+                            </g>
+                            <g class="cloud-float" transform="translate(765, 118)">
+                                <path d="M -32,8 C -42,8 -46,-6 -34,-12 C -30,-26 -8,-28 2,-18 C 16,-26 36,-18 34,-4 C 44,0 40,12 28,12 L -32,12 Z"
+                                    fill="#FFFDF7" class="ink" stroke-width="2"/>
+                            </g>
+
+                            <g class="balloon-float">
+                                <path d="M 940,68 C 902,68 885,102 895,134 C 903,158 922,174 928,184 L 952,184 C 958,174 977,158 985,134 C 995,102 978,68 940,68 Z"
+                                    fill="url(#tb-caravan-balloon-grad)" class="ink" stroke-width="2.5"/>
+                                <path d="M 940,68 C 920,95 920,145 934,184" fill="none" class="ink" stroke-width="2"/>
+                                <path d="M 940,68 C 960,95 960,145 946,184" fill="none" class="ink" stroke-width="2"/>
+                                <path d="M 894,130 Q 908,140 922,130 Q 940,142 958,130 Q 972,140 986,130" fill="none" stroke="#A3D2CA" stroke-width="6"/>
+                                <path d="M 894,130 Q 908,140 922,130 Q 940,142 958,130 Q 972,140 986,130" fill="none" class="ink" stroke-width="2"/>
+                                <line x1="930" y1="184" x2="932" y2="195" class="ink" stroke-width="2"/>
+                                <line x1="950" y1="184" x2="948" y2="195" class="ink" stroke-width="2"/>
+                                <rect x="929" y="195" width="22" height="14" rx="3" fill="#D5A87C" class="ink" stroke-width="2.2"/>
+                            </g>
+
+                            <path d="M -10,335 Q 90,260 210,310 Q 330,275 460,320 Q 610,275 760,315 Q 890,250 1020,235 Q 1120,225 1210,280 L 1210,380 L -10,380 Z"
+                                fill="url(#tb-caravan-mountain-grad)" stroke="#8FA8A3" stroke-width="2.2"/>
+                            <path d="M 750,315 Q 880,265 990,248 Q 1085,235 1210,295 L 1210,375 L 750,375 Z"
+                                fill="#CFE0D6" stroke="#8FA8A3" stroke-width="2"/>
+
+                            <g id="tb-distant-windmill-small">
+                                <path d="M 940,316 L 944,294 L 949,294 L 953,316 Z" fill="#F9F2E4" class="ink" stroke-width="1.8"/>
+                                <g class="windmill-blades-small">
+                                    <line x1="946" y1="280" x2="946" y2="308" class="ink" stroke-width="1.8"/>
+                                    <line x1="932" y1="294" x2="960" y2="294" class="ink" stroke-width="1.8"/>
+                                </g>
+                            </g>
+                            <g id="tb-distant-windmill">
+                                <path d="M 1010,316 L 1016,276 L 1025,276 L 1031,316 Z" fill="#FDF8EE" class="ink" stroke-width="2.2"/>
+                                <path d="M 1015,276 L 1020.5,266 L 1026,276 Z" fill="#F4A29E" class="ink" stroke-width="2"/>
+                                <g class="windmill-blades">
+                                    <path d="M 1020,278 L 1002,256 L 1007,252 L 1020,278 Z" fill="#FFFDF7" class="ink" stroke-width="1.8"/>
+                                    <path d="M 1020,278 L 1042,260 L 1046,265 L 1020,278 Z" fill="#FFFDF7" class="ink" stroke-width="1.8"/>
+                                    <path d="M 1020,278 L 1038,300 L 1033,304 L 1020,278 Z" fill="#FFFDF7" class="ink" stroke-width="1.8"/>
+                                    <path d="M 1020,278 L 998,296 L 994,291 L 1020,278 Z" fill="#FFFDF7" class="ink" stroke-width="1.8"/>
+                                    <circle cx="1020" cy="278" r="3" fill="#F6D57E" class="ink" stroke-width="1.8"/>
+                                </g>
+                            </g>
+                            <g id="tb-distant-town">
+                                <rect x="1064" y="299" width="24" height="16" fill="#FFFDF7" class="ink" stroke-width="2"/>
+                                <polygon points="1061,299 1076,289 1091,299" fill="#F4A29E" class="ink" stroke-width="2"/>
+                                <rect x="1104" y="268" width="20" height="47" fill="#FDF8EE" class="ink" stroke-width="2.2"/>
+                                <polygon points="1101,268 1114,248 1127,268" fill="#F4A29E" class="ink" stroke-width="2.2"/>
+                                <line x1="1114" y1="248" x2="1114" y2="238" class="ink" stroke-width="2"/>
+                                <circle cx="1114" cy="278" r="4.5" fill="#F6D57E" class="ink" stroke-width="1.6"/>
+                            </g>
+
+                            <path d="M -10,335 Q 250,315 560,345 Q 860,320 1210,310 L 1210,605 L -10,605 Z"
+                                fill="url(#tb-caravan-meadow-grad)" stroke="#8FA97B" stroke-width="2.2"/>
+
+                            <g fill="#B5CFA0" stroke="#7D986B" stroke-width="2">
+                                <path d="M 15,342 Q 35,315 62,332 Q 88,312 115,335 Q 140,325 155,345 L 15,345 Z"/>
+                                <circle cx="95" cy="316" r="14"/>
+                                <circle cx="112" cy="322" r="11"/>
+                                <path d="M 790,332 Q 815,310 845,326 Q 870,312 895,332 Z"/>
+                            </g>
+
+                            <path d="M -20,445 Q 320,465 650,435 Q 920,408 1045,355 Q 1085,336 1055,320 Q 1035,312 1068,312 Q 1115,325 1075,365 Q 950,445 660,485 Q 310,530 -20,515 Z"
+                                fill="url(#tb-caravan-road-grad)" stroke="#B8A387" stroke-width="2.2"/>
+
+                            <path d="M 40,480 Q 340,495 655,460 Q 915,430 1055,355" fill="none" stroke="#D5C1A5" stroke-width="3" stroke-dasharray="14 14" stroke-linecap="round"/>
+
+                            <g id="tb-foreground-flowers">
+                                <path d="M 75,375 L 72,362 M 75,375 L 80,364" stroke="#7D986B" stroke-width="2" stroke-linecap="round"/>
+                                <circle cx="72" cy="360" r="4" fill="#F4A29E"/>
+                                <circle cx="145" cy="378" r="3.5" fill="#F6D57E"/>
+                                <circle cx="215" cy="368" r="3.5" fill="#FFFDF7"/>
+                                <path d="M 940,565 Q 965,535 995,555 Q 1025,525 1060,550 Q 1095,525 1135,550 Q 1170,530 1205,555 L 1205,605 L 930,605 Z"
+                                    fill="#B7D19A" stroke="#7D986B" stroke-width="2"/>
+                                <g transform="translate(1035, 535)">
+                                    <line x1="0" y1="0" x2="0" y2="20" stroke="#7D986B" stroke-width="2.2"/>
+                                    <circle cx="-5" cy="-3" r="4" fill="#F4A29E" class="ink" stroke-width="1.5"/>
+                                    <circle cx="5" cy="-3" r="4" fill="#F4A29E" class="ink" stroke-width="1.5"/>
+                                    <circle cx="-3" cy="5" r="4" fill="#F4A29E" class="ink" stroke-width="1.5"/>
+                                    <circle cx="3" cy="5" r="4" fill="#F4A29E" class="ink" stroke-width="1.5"/>
+                                    <circle cx="0" cy="0" r="3" fill="#F6D57E"/>
+                                </g>
+                                <g transform="translate(1110, 520)">
+                                    <line x1="0" y1="0" x2="0" y2="24" stroke="#7D986B" stroke-width="2.2"/>
+                                    <circle cx="-5" cy="-3" r="4.2" fill="#FFFDF7" class="ink" stroke-width="1.5"/>
+                                    <circle cx="5" cy="-3" r="4.2" fill="#FFFDF7" class="ink" stroke-width="1.5"/>
+                                    <circle cx="-3" cy="5" r="4.2" fill="#FFFDF7" class="ink" stroke-width="1.5"/>
+                                    <circle cx="3" cy="5" r="4.2" fill="#FFFDF7" class="ink" stroke-width="1.5"/>
+                                    <circle cx="0" cy="0" r="3" fill="#F6D57E"/>
+                                </g>
+                            </g>
+
+                            <use href="#tb-caravan-sparkle" x="125" y="92" class="sparkle-anim"/>
+                            <use href="#tb-caravan-sparkle" x="355" y="145" transform="scale(0.8)" class="sparkle-anim"/>
+                            <use href="#tb-caravan-sparkle" x="850" y="90" transform="scale(0.75)" class="sparkle-anim"/>
+                            <use href="#tb-caravan-sparkle" x="1065" y="128" transform="scale(0.9)" class="sparkle-anim"/>
+                        </g>
+
+                        <!-- ==================== 2. 可左右滑行轉向的動態車隊層 ==================== -->
+                        <g id="tb-caravan-mover" transform="translate(460, 468)">
+                            <g id="tb-caravan-flip" transform="scale(1, 1)">
+                                <g transform="translate(-310, -455)">
+
+                                    <ellipse cx="225" cy="458" rx="165" ry="16" fill="#6D4C41" opacity="0.16"/>
+                                    <ellipse cx="445" cy="446" rx="22" ry="7" fill="#6D4C41" opacity="0.14"/>
+                                    <ellipse cx="508" cy="442" rx="22" ry="7" fill="#6D4C41" opacity="0.14"/>
+                                    <ellipse cx="566" cy="436" rx="18" ry="6" fill="#6D4C41" opacity="0.14"/>
+                                    <ellipse cx="614" cy="432" rx="14" ry="5" fill="#6D4C41" opacity="0.14"/>
+
+                                    <g class="dust-1">
+                                        <circle cx="395" cy="432" r="9" fill="#FFFDF7" stroke="#B8A387" stroke-width="1.8"/>
+                                        <circle cx="406" cy="426" r="6" fill="#FFFDF7" stroke="#B8A387" stroke-width="1.5"/>
+                                    </g>
+                                    <g class="dust-2">
+                                        <circle cx="415" cy="436" r="7" fill="#FFFDF7" stroke="#B8A387" stroke-width="1.6"/>
+                                    </g>
+
+                                    <g id="tb-jeep-group">
+                                        <g class="car-body-bob">
+
+                                            <g transform="translate(215, 222)">
+                                                <rect x="8" y="16" width="18" height="24" rx="6" fill="#8FB399" class="ink" stroke-width="2.5"/>
+                                                <path d="M -22,12 L -42,4" class="ink" stroke-width="6"/>
+                                                <path d="M -22,12 L -42,4" stroke="#FFFDF7" stroke-width="3.5" stroke-linecap="round"/>
+                                                <circle cx="-45" cy="3" r="4.5" fill="#FDE0C8" class="ink" stroke-width="2"/>
+                                                <rect x="-14" y="10" width="26" height="28" rx="6" fill="#FFFDF7" class="ink" stroke-width="2.5"/>
+                                                <circle cx="0" cy="-6" r="18" fill="#FDE0C8" class="ink" stroke-width="2.5"/>
+                                                <path d="M -18,-10 Q -15,-26 0,-26 Q 15,-26 18,-10 Z" fill="#6E4E3E" class="ink" stroke-width="2.2"/>
+                                                <ellipse cx="0" cy="-18" rx="28" ry="7" fill="#F2D28B" class="ink" stroke-width="2.5"/>
+                                                <path d="M -17,-19 C -17,-34 17,-34 17,-19 Z" fill="#F2D28B" class="ink" stroke-width="2.5"/>
+                                                <path d="M -17,-22 Q 0,-19 17,-22" fill="none" stroke="#85B8B0" stroke-width="4"/>
+                                                <circle cx="-7" cy="-6" r="2.3" fill="#6D4C41"/>
+                                                <circle cx="6" cy="-6" r="2.3" fill="#6D4C41"/>
+                                                <path d="M -4,1 Q 0,7 4,1 Z" fill="#F4A29E" class="ink" stroke-width="1.8"/>
+                                                <ellipse cx="-11" cy="-2" rx="3.5" ry="2" fill="#F4A29E" opacity="0.7"/>
+                                            </g>
+
+                                            <g transform="translate(274, 210)">
+                                                <path d="M -20,-4 C -24,14 -16,28 -6,28 L 14,28 C 22,28 24,12 18,-4 Z" fill="#8C6249" class="ink" stroke-width="2.5"/>
+                                                <path d="M 14,16 L 34,-4" class="ink" stroke-width="6"/>
+                                                <path d="M 14,16 L 34,-4" stroke="#FFF3C4" stroke-width="3.5" stroke-linecap="round"/>
+                                                <circle cx="36" cy="-6" r="4.5" fill="#FDE0C8" class="ink" stroke-width="2"/>
+                                                <rect x="-13" y="10" width="26" height="30" rx="6" fill="#FFF3C4" class="ink" stroke-width="2.5"/>
+                                                <circle cx="0" cy="-6" r="18" fill="#FDE0C8" class="ink" stroke-width="2.5"/>
+                                                <path d="M -18,-8 Q -6,-22 0,-14 Q 8,-22 18,-8" fill="#8C6249" class="ink" stroke-width="2.2"/>
+                                                <ellipse cx="0" cy="-19" rx="29" ry="7.5" fill="#F2D28B" class="ink" stroke-width="2.5"/>
+                                                <path d="M -18,-20 C -18,-36 18,-36 18,-20 Z" fill="#F2D28B" class="ink" stroke-width="2.5"/>
+                                                <path d="M -18,-23 Q 0,-20 18,-23" fill="none" stroke="#F4A29E" stroke-width="4"/>
+                                                <path d="M -10,-6 Q -7,-10 -4,-6" fill="none" class="ink" stroke-width="2.2"/>
+                                                <path d="M 4,-6 Q 7,-10 10,-6" fill="none" class="ink" stroke-width="2.2"/>
+                                                <path d="M -4,1 Q 0,8 4,1 Z" fill="#F4A29E" class="ink" stroke-width="1.8"/>
+                                                <g transform="translate(-8, 12)">
+                                                    <circle cx="-6" cy="0" r="6.5" fill="#7D8C93" class="ink" stroke-width="2.2"/>
+                                                    <circle cx="6" cy="0" r="6.5" fill="#7D8C93" class="ink" stroke-width="2.2"/>
+                                                    <circle cx="-6" cy="0" r="3" fill="#BFE2E8"/>
+                                                    <circle cx="6" cy="0" r="3" fill="#BFE2E8"/>
+                                                </g>
+                                            </g>
+
+                                            <g transform="translate(335, 240)">
+                                                <line x1="30" y1="35" x2="42" y2="-28" class="ink" stroke-width="3"/>
+                                                <path d="M 42,-28 Q 58,-22 72,-28 Q 62,-16 70,-8 Q 55,-14 40,-10 Z" fill="#A3D2CA" class="ink flag-flutter" stroke-width="2.2"/>
+                                                <rect x="-24" y="-6" width="28" height="36" rx="8" fill="#8FB399" class="ink" stroke-width="2.5"/>
+                                                <rect x="-22" y="-16" width="24" height="12" rx="6" fill="#A3D2CA" class="ink" stroke-width="2.2"/>
+                                                <rect x="4" y="-12" width="24" height="12" rx="6" fill="#F4A29E" class="ink" stroke-width="2.2"/>
+                                                <rect x="-4" y="4" width="44" height="32" rx="6" fill="#C98A63" class="ink" stroke-width="2.5"/>
+                                                <line x1="8" y1="4" x2="8" y2="36" class="ink" stroke-width="2.2"/>
+                                                <line x1="28" y1="4" x2="28" y2="36" class="ink" stroke-width="2.2"/>
+                                                <rect x="-26" y="24" width="46" height="26" rx="5" fill="#E5C089" class="ink" stroke-width="2.5"/>
+                                                <line x1="-26" y1="32" x2="20" y2="32" class="ink" stroke-width="2"/>
+                                            </g>
+
+                                            <g transform="translate(392, 330)">
+                                                <ellipse cx="0" cy="0" rx="14" ry="34" fill="#635A56" class="ink" stroke-width="3"/>
+                                                <ellipse cx="2" cy="0" rx="8" ry="22" fill="#786E69" class="ink" stroke-width="2"/>
+                                                <g transform="translate(-6, -42)">
+                                                    <ellipse cx="0" cy="0" rx="10" ry="8" fill="#D7B892" class="ink" stroke-width="2.2"/>
+                                                    <circle cx="-6" cy="-5" r="6" fill="#D7B892" class="ink" stroke-width="2.2"/>
+                                                    <polygon points="-12,-5 -17,-3 -12,-1" fill="#F6D57E" class="ink" stroke-width="1.5"/>
+                                                    <circle cx="-7" cy="-6" r="1.5" fill="#6D4C41"/>
+                                                </g>
+                                            </g>
+
+                                            <g transform="translate(192, 275)">
+                                                <circle cx="0" cy="0" r="16" fill="#FDE0C8" class="ink" stroke-width="2.5"/>
+                                                <path d="M -16,-4 Q -10,-20 0,-18 Q 10,-20 16,-4" fill="#6E4E3E" class="ink" stroke-width="2.2"/>
+                                                <path d="M -8,0 Q -5,-4 -2,0" fill="none" class="ink" stroke-width="2"/>
+                                                <path d="M 3,0 Q 6,-4 9,0" fill="none" class="ink" stroke-width="2"/>
+                                                <path d="M -3,5 Q 1,10 5,5 Z" fill="#F4A29E" class="ink" stroke-width="1.6"/>
+                                                <circle cx="-22" cy="8" r="4.5" fill="#FDE0C8" class="ink" stroke-width="2"/>
+                                            </g>
+
+                                            <g transform="translate(245, 272)">
+                                                <rect x="-12" y="14" width="24" height="26" rx="6" fill="#F4A29E" class="ink" stroke-width="2.5"/>
+                                                <circle cx="0" cy="0" r="17" fill="#FDE0C8" class="ink" stroke-width="2.5"/>
+                                                <path d="M -17,-2 C -20,10 -12,18 -6,18 L 12,18 C 18,18 20,8 16,-2 Z" fill="#8C6249" class="ink" stroke-width="2.2"/>
+                                                <ellipse cx="0" cy="-12" rx="27" ry="6.5" fill="#F2D28B" class="ink" stroke-width="2.5"/>
+                                                <path d="M -16,-13 C -16,-27 16,-27 16,-13 Z" fill="#F2D28B" class="ink" stroke-width="2.5"/>
+                                                <path d="M -16,-16 Q 0,-13 16,-16" fill="none" stroke="#F4A29E" stroke-width="3.5"/>
+                                                <circle cx="-7" cy="0" r="2.2" fill="#6D4C41"/>
+                                                <circle cx="4" cy="0" r="2.2" fill="#6D4C41"/>
+                                                <path d="M -4,6 Q 0,11 4,6 Z" fill="#F4A29E" class="ink" stroke-width="1.6"/>
+                                            </g>
+
+                                            <g transform="translate(284, 278)">
+                                                <ellipse cx="-4" cy="-18" rx="4" ry="11" fill="#FFFDF7" class="ink" stroke-width="2.2"/>
+                                                <ellipse cx="4" cy="-18" rx="4" ry="11" fill="#FFFDF7" class="ink" stroke-width="2.2"/>
+                                                <ellipse cx="-4" cy="-18" rx="1.8" ry="7" fill="#F4A29E"/>
+                                                <ellipse cx="4" cy="-18" rx="1.8" ry="7" fill="#F4A29E"/>
+                                                <circle cx="0" cy="-4" r="12" fill="#FFFDF7" class="ink" stroke-width="2.2"/>
+                                                <circle cx="-4" cy="-5" r="1.8" fill="#6D4C41"/>
+                                                <circle cx="4" cy="-5" r="1.8" fill="#6D4C41"/>
+                                                <circle cx="0" cy="-2" r="1.5" fill="#F4A29E"/>
+                                            </g>
+                                            <g transform="translate(288, 304)">
+                                                <polygon points="-12,-10 -8,-22 -2,-12" fill="#D5CEC6" class="ink" stroke-width="2.2"/>
+                                                <polygon points="12,-10 8,-22 2,-12" fill="#D5CEC6" class="ink" stroke-width="2.2"/>
+                                                <ellipse cx="0" cy="0" rx="15" ry="13" fill="#EAE4DC" class="ink" stroke-width="2.4"/>
+                                                <path d="M -14,-2 L -8,-2 M 14,-2 L 8,-2" class="ink" stroke-width="2"/>
+                                                <circle cx="-5" cy="-2" r="2" fill="#6D4C41"/>
+                                                <circle cx="5" cy="-2" r="2" fill="#6D4C41"/>
+                                                <path d="M -3,3 Q 0,6 3,3" fill="none" class="ink" stroke-width="1.8"/>
+                                            </g>
+                                            <g transform="translate(324, 294)">
+                                                <path d="M 10,-8 Q 24,-14 26,0 Q 22,8 12,4 Z" fill="#E3B36B" class="ink" stroke-width="2.3"/>
+                                                <circle cx="0" cy="0" r="17" fill="#F2C882" class="ink" stroke-width="2.5"/>
+                                                <circle cx="-7" cy="-3" r="2.3" fill="#6D4C41"/>
+                                                <circle cx="4" cy="-3" r="2.3" fill="#6D4C41"/>
+                                                <ellipse cx="-2" cy="2" rx="3.2" ry="2.2" fill="#6D4C41"/>
+                                                <path d="M -6,6 Q -2,13 3,6 Z" fill="#F4A29E" class="ink" stroke-width="1.8"/>
+                                                <path d="M -12,14 Q 0,19 12,14" fill="none" stroke="#F4A29E" stroke-width="4.5" stroke-linecap="round"/>
+                                                <circle cx="-2" cy="18" r="3.5" fill="#F6D57E" class="ink" stroke-width="1.6"/>
+                                                <rect x="-14" y="18" width="10" height="14" rx="5" fill="#F2C882" class="ink" stroke-width="2.2"/>
+                                                <rect x="2" y="18" width="10" height="14" rx="5" fill="#F2C882" class="ink" stroke-width="2.2"/>
+                                            </g>
+
+                                            <g transform="translate(154, 248)">
+                                                <polygon points="10,0 78,4 66,64 -2,60" fill="#E4F2F5" fill-opacity="0.65" class="ink" stroke-width="3.5"/>
+                                                <line x1="16" y1="12" x2="28" y2="24" stroke="#FFFDF7" stroke-width="3" stroke-linecap="round"/>
+                                                <line x1="26" y1="12" x2="34" y2="20" stroke="#FFFDF7" stroke-width="2.5" stroke-linecap="round"/>
+                                            </g>
+
+                                            <path d="M 88,342 Q 92,315 118,312 L 222,308 L 382,306 Q 392,306 392,318 L 392,342 Z"
+                                                fill="#FDF6E7" class="ink" stroke-width="3"/>
+                                            <path d="M 88,342 L 392,342 L 392,402 Q 392,414 378,414 L 138,414 L 88,396 Z"
+                                                fill="#A3D2CA" class="ink" stroke-width="3"/>
+                                            <rect x="136" y="338" width="256" height="8" rx="4" fill="#FFFDF7" class="ink" stroke-width="2.2"/>
+
+                                            <g transform="translate(86, 326)">
+                                                <rect x="0" y="0" width="52" height="66" rx="14" fill="#FDF6E7" class="ink" stroke-width="3"/>
+                                                <circle cx="10" cy="24" r="9" fill="#F6D57E" class="ink" stroke-width="2.5"/>
+                                                <circle cx="8" cy="22" r="3" fill="#FFFDF7"/>
+                                                <circle cx="42" cy="24" r="9" fill="#F6D57E" class="ink" stroke-width="2.5"/>
+                                                <circle cx="40" cy="22" r="3" fill="#FFFDF7"/>
+                                                <line x1="21" y1="14" x2="21" y2="42" class="ink" stroke-width="2.5"/>
+                                                <line x1="26" y1="14" x2="26" y2="42" class="ink" stroke-width="2.5"/>
+                                                <line x1="31" y1="14" x2="31" y2="42" class="ink" stroke-width="2.5"/>
+                                            </g>
+
+                                            <rect x="228" y="316" width="66" height="84" rx="8" fill="none" class="ink" stroke-width="2.2"/>
+                                            <rect x="298" y="316" width="68" height="84" rx="8" fill="none" class="ink" stroke-width="2.2"/>
+                                            <rect x="274" y="348" width="12" height="5" rx="2.5" fill="#FFFDF7" class="ink" stroke-width="2"/>
+                                            <rect x="344" y="348" width="12" height="5" rx="2.5" fill="#FFFDF7" class="ink" stroke-width="2"/>
+
+                                            <rect x="74" y="388" width="64" height="14" rx="7" fill="#D9D3C7" class="ink" stroke-width="2.8"/>
+                                            <rect x="372" y="394" width="28" height="13" rx="6" fill="#D9D3C7" class="ink" stroke-width="2.8"/>
+                                            <path d="M 142,414 A 38,38 0 0 1 218,414" fill="#6D4C41"/>
+                                            <path d="M 302,414 A 38,38 0 0 1 378,414" fill="#6D4C41"/>
+                                        </g>
+
+                                        <g transform="translate(180, 418)">
+                                            <use href="#tb-caravan-wheel" class="wheel-spin"/>
+                                        </g>
+                                        <g transform="translate(340, 418)">
+                                            <use href="#tb-caravan-wheel" class="wheel-spin"/>
+                                        </g>
+                                    </g>
+
+                                    <g id="tb-following-dog" transform="translate(445, 414)">
+                                        <g class="dog-hop">
+                                            <path d="M 20,-4 Q 32,-14 34,-4" fill="none" class="ink" stroke-width="3.5"/>
+                                            <ellipse cx="4" cy="4" rx="16" ry="11" fill="#E3A869" class="ink" stroke-width="2.4"/>
+                                            <path d="M -8,10 L -18,22 M -2,12 L -8,25 M 14,10 L 24,20 M 18,8 L 28,16" class="ink" stroke-width="4.5"/>
+                                            <path d="M -8,10 L -18,22 M -2,12 L -8,25 M 14,10 L 24,20 M 18,8 L 28,16" stroke="#FFFDF7" stroke-width="2" stroke-linecap="round"/>
+                                            <circle cx="-12" cy="-6" r="14" fill="#FFFDF7" class="ink" stroke-width="2.4"/>
+                                            <path d="M -12,-20 A 14,14 0 0 1 2,-6 L -6,-6 Z" fill="#E3A869" class="ink" stroke-width="2.2"/>
+                                            <ellipse cx="-2" cy="-4" rx="5" ry="9" transform="rotate(-15 -2 -4)" fill="#C98A4B" class="ink" stroke-width="2.2"/>
+                                            <circle cx="-17" cy="-7" r="2" fill="#6D4C41"/>
+                                            <circle cx="-9" cy="-7" r="2" fill="#6D4C41"/>
+                                            <circle cx="-14" cy="-3" r="2.2" fill="#6D4C41"/>
+                                            <path d="M -17,1 Q -13,7 -9,1 Z" fill="#F4A29E" class="ink" stroke-width="1.6"/>
+                                            <path d="M -18,7 Q -8,11 0,6" fill="none" stroke="#F4A29E" stroke-width="3.5" stroke-linecap="round"/>
+                                        </g>
+                                    </g>
+
+                                    <g id="tb-following-cat" transform="translate(508, 412)">
+                                        <g class="cat-hop">
+                                            <path d="M 18,0 Q 32,-12 30,-22" fill="none" stroke="#C5BEB5" stroke-width="5" stroke-linecap="round"/>
+                                            <path d="M 18,0 Q 32,-12 30,-22" fill="none" class="ink" stroke-width="2.2"/>
+                                            <ellipse cx="4" cy="4" rx="15" ry="10" fill="#EAE4DC" class="ink" stroke-width="2.4"/>
+                                            <path d="M -8,10 L -18,21 M 14,10 L 24,19" class="ink" stroke-width="4.5"/>
+                                            <path d="M -8,10 L -18,21 M 14,10 L 24,19" stroke="#FFFDF7" stroke-width="2" stroke-linecap="round"/>
+                                            <polygon points="-22,-12 -18,-24 -10,-15" fill="#C5BEB5" class="ink" stroke-width="2.2"/>
+                                            <polygon points="-2,-12 -4,-24 -12,-15" fill="#C5BEB5" class="ink" stroke-width="2.2"/>
+                                            <ellipse cx="-12" cy="-6" rx="14" ry="12" fill="#EAE4DC" class="ink" stroke-width="2.4"/>
+                                            <circle cx="-17" cy="-7" r="2" fill="#6D4C41"/>
+                                            <circle cx="-8" cy="-7" r="2" fill="#6D4C41"/>
+                                            <path d="M -15,-2 Q -12.5,1 -10,-2" fill="none" class="ink" stroke-width="1.8"/>
+                                            <ellipse cx="-20" cy="-4" rx="3" ry="1.8" fill="#F4A29E" opacity="0.7"/>
+                                        </g>
+                                    </g>
+
+                                    <g id="tb-duck-on-scooter" transform="translate(566, 404)">
+                                        <g class="duck-ride">
+                                            <ellipse cx="2" cy="-8" rx="9" ry="10" fill="#F6D57E" class="ink" stroke-width="2.2"/>
+                                            <circle cx="-2" cy="-21" r="8.5" fill="#F6D57E" class="ink" stroke-width="2.2"/>
+                                            <polygon points="-10,-21 -17,-19 -10,-17" fill="#F4A29E" class="ink" stroke-width="1.8"/>
+                                            <circle cx="-5" cy="-22" r="1.7" fill="#6D4C41"/>
+                                            <path d="M -2,-10 L -12,-12" class="ink" stroke-width="3.5"/>
+                                            <path d="M -16,6 L -12,-10 L -6,-10 L -4,6 L 14,6 Q 20,6 20,14 L -16,14 Z"
+                                                fill="#A3D2CA" class="ink" stroke-width="2.2"/>
+                                            <circle cx="-13" cy="-8" r="3" fill="#FFFDF7" class="ink" stroke-width="1.8"/>
+                                            <circle cx="-10" cy="18" r="6.5" fill="#635A56" class="ink" stroke-width="2"/>
+                                            <circle cx="-10" cy="18" r="2.5" fill="#FFFDF7"/>
+                                            <circle cx="12" cy="18" r="6.5" fill="#635A56" class="ink" stroke-width="2"/>
+                                            <circle cx="12" cy="18" r="2.5" fill="#FFFDF7"/>
+                                        </g>
+                                    </g>
+
+                                    <g id="tb-following-hedgehog" transform="translate(614, 418)">
+                                        <g class="hedgehog-hop">
+                                            <path d="M -10,6 C -10,-8 14,-10 16,6 Z" fill="#A68263" class="ink" stroke-width="2.2"/>
+                                            <path d="M -2,-5 L 0,-9 L 3,-5 M 5,-4 L 8,-8 L 10,-3 M 11,0 L 15,-3 L 14,2" fill="none" class="ink" stroke-width="1.8"/>
+                                            <path d="M -10,6 L -16,2 L -10,-4 Z" fill="#FDE0C8" class="ink" stroke-width="2"/>
+                                            <circle cx="-15" cy="2" r="1.6" fill="#6D4C41"/>
+                                            <circle cx="-10" cy="0" r="1.5" fill="#6D4C41"/>
+                                            <line x1="-4" y1="6" x2="-6" y2="10" class="ink" stroke-width="2.2"/>
+                                            <line x1="6" y1="6" x2="8" y2="10" class="ink" stroke-width="2.2"/>
+                                        </g>
+                                    </g>
+
+                                    <g class="sparkle-anim">
+                                        <path d="M 332,175 L 332,158 L 342,155 L 342,172" fill="none" stroke="#F4A29E" stroke-width="2.5" stroke-linecap="round"/>
+                                        <circle cx="329" cy="175" r="3.5" fill="#F4A29E"/>
+                                        <circle cx="339" cy="172" r="3.5" fill="#F4A29E"/>
+                                    </g>
+                                    <g class="sparkle-anim" transform="translate(395, 195)">
+                                        <path d="M 0,4 C -4,0 -8,3 -4,8 L 0,12 L 4,8 C 8,3 4,0 0,4 Z" fill="#F4A29E"/>
+                                    </g>
+
+                                </g>
+                            </g>
+                        </g>
+                    </svg>
+                </div>
+
                 <!-- 頂部 L 型取景框標題區（仿範例 TRIP DIARY 手帳標題） -->
                 <div class="journal-frame">
                     <div class="journal-frame-inner flex items-start justify-between">
@@ -5132,6 +5598,86 @@
     showToast('已移除共編者', 'success');
     renderCollaboratorManageList();
   };
+
+  /* ============ 首頁頂部旅行插畫：吉普車隊左右巡航動畫 ============ */
+  /* 獨立自成一組，只依賴 DOM 裡的 #tb-caravan-mover / #tb-caravan-flip 兩個節點，
+     不會跟App其餘邏輯互相影響；若這段插畫被移除或尚未出現在畫面上，下面會安全地直接跳過。 */
+  (function () {
+    const mover = document.getElementById('tb-caravan-mover');
+    const flipGroup = document.getElementById('tb-caravan-flip');
+    if (!mover || !flipGroup) return;
+
+    // 畫面邊界設定（確保整個車隊含小刺蝟在畫面內完整滑行轉向，不會被切掉）
+    const LEFT_BOUND = 235;
+    const RIGHT_BOUND = 965;
+    const TURN_ZONE = 115; // 距離邊界多少像素開始減速並滑行轉向
+
+    let x = 580;             // 初始位置（畫面中央偏右）
+    let direction = -1;      // -1 = 向左行駛（原圖方向），1 = 向右行駛
+    let scaleX = 1;          // 1 = 朝左，-1 = 朝右
+    let currentSpeed = 1.9;  // 當前水平速度
+    const maxSpeed = 2.1;    // 巡航最高速度
+    const minTurnSpeed = 0.35; // 轉向瞬間的滑行最低速度
+
+    let lastTime = performance.now();
+    let rafId = null;
+
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 16.67, 2.5); // 標準化 60fps 時間步長
+      lastTime = now;
+
+      // 1. 計算距離前方邊界的距離，實現「接近底端平滑減速 -> 滑行轉向 -> 重新加速」
+      const distToEdge = direction === -1 ? (x - LEFT_BOUND) : (RIGHT_BOUND - x);
+
+      let targetSpeed = maxSpeed;
+      if (distToEdge < TURN_ZONE) {
+        const ratio = Math.max(0, distToEdge / TURN_ZONE);
+        targetSpeed = minTurnSpeed + (maxSpeed - minTurnSpeed) * Math.pow(ratio, 0.75);
+      }
+
+      currentSpeed += (targetSpeed - currentSpeed) * 0.12 * dt;
+      x += direction * currentSpeed * dt;
+
+      // 2. 到達畫面左右底端時觸發方向反轉
+      if (direction === -1 && x <= LEFT_BOUND) {
+        x = LEFT_BOUND;
+        direction = 1;
+      } else if (direction === 1 && x >= RIGHT_BOUND) {
+        x = RIGHT_BOUND;
+        direction = -1;
+      }
+
+      // 3. 平滑翻轉 scaleX（模擬車隊在路面上優雅滑行迴轉）
+      const targetScaleX = direction === -1 ? 1 : -1;
+      scaleX += (targetScaleX - scaleX) * 0.14 * dt;
+
+      const turnProgress = 1 - Math.abs(scaleX);
+      const tiltAngle = turnProgress * 4.5 * direction;
+
+      // 4. 沿著背景鄉間公路的微幅坡度調整 Y 軸高度，讓輪胎始終貼合路面
+      const normalizedX = (x - LEFT_BOUND) / (RIGHT_BOUND - LEFT_BOUND);
+      const roadY = 478 - Math.sin(normalizedX * Math.PI * 0.65) * 26;
+
+      mover.setAttribute('transform', `translate(${x.toFixed(2)}, ${roadY.toFixed(2)}) rotate(${tiltAngle.toFixed(2)})`);
+      flipGroup.setAttribute('transform', `scale(${scaleX.toFixed(4)}, 1)`);
+
+      rafId = requestAnimationFrame(animate);
+    }
+
+    rafId = requestAnimationFrame(animate);
+
+    // 分頁切到背景時瀏覽器本來就會自動降頻 rAF，這裡額外在整個分頁被隱藏時暫停、
+    // 回到前景再恢復，避免長時間掛在背景分頁持續佔用資源。
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+      } else if (!rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+      }
+    });
+  })();
 
   renderTripData();
 })();

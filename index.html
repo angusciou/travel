@@ -5217,17 +5217,34 @@
       rafId = requestAnimationFrame(animate);
     }
 
-    rafId = requestAnimationFrame(animate);
-
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
-      } else if (!rafId) {
+    // 效能優化：這條動畫原本只有「切到背景分頁」才會暫停，使用者只要還留在旅書裡、
+    // 不管是切去行程／花費／購物／清單任何一頁，這個迴圈其實都還在背景一直跑、一直
+    // 改動畫面（即使首頁本身當下是 display:none 看不到），等於全程持續消耗效能，也會讓
+    // 「開啟軟體」「切換回首頁」這類操作感覺變頓。改用 IntersectionObserver 偵測首頁這塊
+    // 裝飾條「有沒有實際顯示在畫面上」，不在首頁時直接完全暫停這個迴圈，回到首頁才繼續跑。
+    let inView = true;
+    function syncRunning() {
+      const shouldRun = inView && !document.hidden;
+      if (shouldRun && !rafId) {
         lastTime = performance.now();
         rafId = requestAnimationFrame(animate);
+      } else if (!shouldRun && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
       }
-    });
+    }
+
+    rafId = requestAnimationFrame(animate);
+
+    if (window.IntersectionObserver) {
+      const io = new IntersectionObserver(function (entries) {
+        inView = entries[entries.length - 1].isIntersecting;
+        syncRunning();
+      }, { threshold: 0 });
+      io.observe(scene);
+    }
+
+    document.addEventListener('visibilitychange', syncRunning);
   })();
 
   renderTripData();

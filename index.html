@@ -5000,6 +5000,31 @@
   };
   const _oaevSplit = window.openAddEventModal;
   window.openAddEventModal = function () { _oaevSplit(); if (window.renderSplitDetailInputs) window.renderSplitDetailInputs('event-expense', null); };
+
+  // 新增花費時，預設「付款人」為目前登入帳號本人、分帳模式預設為「自行付款」：
+  // 多數情況都是填寫的人自己當場付錢，先預設好可以少點兩下；只套用在「新增」時
+  // （edit-id 是空的），編輯既有花費／行程連動花費一律維持原本存的付款人與模式不變。
+  // 找不到目前登入帳號在這趟旅程裡對應的成員名稱時（例如尚未登入、或還不是這趟的共編者），
+  // 就完全不動，維持原本「付款人留白、模式均分」的行為，不會塞進奇怪的值。
+  function defaultPayerToSelf(prefix, editIdFieldId) {
+    if (!currentUser) return;
+    const editIdEl = $(editIdFieldId);
+    if (editIdEl && editIdEl.value) return; // 編輯既有資料，不覆蓋
+    const me = tripMembers().find(m => m.email === myEmail());
+    if (!me) return;
+    const payerEl = $(prefix + '-payer'), modeEl = $(prefix + '-split-mode');
+    if (!payerEl || !modeEl) return;
+    payerEl.value = me.name;
+    modeEl.value = 'self';
+    renderMemberPicker(prefix);
+    applySelfMode(prefix + '-split-mode');
+    if (window.renderSplitDetailInputs) window.renderSplitDetailInputs(prefix, null);
+  }
+  const _oaeDefaultSelf = window.openAddExpenseModal;
+  window.openAddExpenseModal = function () { _oaeDefaultSelf(); defaultPayerToSelf('expense', 'expense-edit-id'); };
+  const _oaevDefaultSelf = window.openAddEventModal;
+  window.openAddEventModal = function () { _oaevDefaultSelf(); defaultPayerToSelf('event-expense', 'event-edit-id'); };
+
   const _eiiSplit = window.editItineraryItem;
   window.editItineraryItem = function (id) {
     _eiiSplit(id);
